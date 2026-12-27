@@ -475,10 +475,14 @@ func (s *ReportStore) ProcessReport(ctx context.Context, hostID string, payload 
 	if payload.RAMInstalled > 0 {
 		params.RamInstalled = &payload.RAMInstalled
 	}
-	if payload.SwapSize >= 0 {
+	// A partial report carries no hardware data, but the agent still sends
+	// "swapSize": 0 and "diskDetails": null. Storing those would wipe the values
+	// that the ping has just written.
+	partial := len(payload.Sections) > 0
+	if !partial && payload.SwapSize >= 0 {
 		params.SwapSize = &payload.SwapSize
 	}
-	if len(diskDetails) > 0 {
+	if !partial && len(diskDetails) > 0 && string(diskDetails) != "null" {
 		params.DiskDetails = diskDetails
 		params.DiskUsedPercent = models.MaxDiskUsage(models.ParseDiskDetails(diskDetails))
 	}
@@ -515,7 +519,7 @@ func (s *ReportStore) ProcessReport(ctx context.Context, hostID string, payload 
 	// values the ping had just written with `false` / NULL. The Reboot pill and
 	// reboot alerts then flapped for a whole update_interval after every
 	// package change. For partials, the ping metrics path is the sole writer.
-	if len(payload.Sections) == 0 {
+	if !partial {
 		params.NeedsReboot = &payload.NeedsReboot
 		if payload.RebootReason != "" {
 			params.RebootReason = &payload.RebootReason

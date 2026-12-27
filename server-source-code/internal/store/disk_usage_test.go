@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 )
 
@@ -56,5 +57,38 @@ func TestDiskUsage_StoredFromPingAndSortable(t *testing.T) {
 	ping(full.ID, `[{"name":"D:","mountpoint":"D:","usedPercent":100,"readOnly":true}]`)
 	if p := stored(full.ID); p != nil {
 		t.Fatalf("read-only volumes only: %v, want NULL", *p)
+	}
+}
+
+func TestProcessReport_PartialKeepsDisksAndSwap(t *testing.T) {
+	d, hosts := identityTestDB(t)
+	ctx := context.Background()
+	host := pendingHost(t, hosts)
+
+	report := func(body string) {
+		t.Helper()
+		var p ReportPayload
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatal(err)
+		}
+		sections := FullReport()
+		if len(p.Sections) > 0 {
+			sections = SectionsFromList(p.Sections)
+		}
+		if _, err := NewReportStore(d).ProcessReport(ctx, host.ID, &p, sections, ReportHashes{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(`{"swapSize":4,"diskDetails":[{"name":"C:","mountpoint":"C:","usedPercent":22.2}]}`)
+	// The JSON an agent sends when the server asks for the packages only.
+	report(`{"sections":["packages"],"packages":[],"swapSize":0,"diskDetails":null}`)
+
+	var disks string
+	var swap, used *float64
+	if err := d.RawQueryRow(ctx, `SELECT disk_details::text, swap_size, disk_used_percent FROM hosts WHERE id = $1`, host.ID).Scan(&disks, &swap, &used); err != nil {
+		t.Fatal(err)
+	}
+	if disks == "null" || swap == nil || *swap != 4 || used == nil || *used != 22.2 {
+		t.Fatalf("after a partial report: disks %s, swap %v, used %v", disks, swap, used)
 	}
 }
