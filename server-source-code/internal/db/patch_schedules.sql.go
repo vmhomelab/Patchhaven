@@ -51,6 +51,37 @@ func (q *Queries) ClearPatchRunReboot(ctx context.Context, id string) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const createIdlePatchScheduleRun = `-- name: CreateIdlePatchScheduleRun :exec
+INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, completed_at, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text, NOW(), NOW(), NOW())
+`
+
+type CreateIdlePatchScheduleRunParams struct {
+	ID           string  `json:"id"`
+	HostID       string  `json:"host_id"`
+	JobID        string  `json:"job_id"`
+	PatchType    string  `json:"patch_type"`
+	Status       string  `json:"status"`
+	ShellOutput  string  `json:"shell_output"`
+	ErrorMessage *string `json:"error_message"`
+	ScheduleName string  `json:"schedule_name"`
+}
+
+// A run that is over before it started, so that the history shows every host of a schedule.
+func (q *Queries) CreateIdlePatchScheduleRun(ctx context.Context, arg CreateIdlePatchScheduleRunParams) error {
+	_, err := q.db.Exec(ctx, createIdlePatchScheduleRun,
+		arg.ID,
+		arg.HostID,
+		arg.JobID,
+		arg.PatchType,
+		arg.Status,
+		arg.ShellOutput,
+		arg.ErrorMessage,
+		arg.ScheduleName,
+	)
+	return err
+}
+
 const createPatchSchedule = `-- name: CreatePatchSchedule :one
 INSERT INTO patch_schedules (id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, script_set_id, snapshot_keep_days, snapshot_required)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)

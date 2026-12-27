@@ -125,6 +125,27 @@ func (f *scheduleFixture) state(id string) (db.PatchSchedule, PatchScheduleResul
 	return s, r
 }
 
+// history returns the runs of a host as status, packages and message.
+func (f *scheduleFixture) history(host string) []string {
+	f.t.Helper()
+	runs, _, err := store.NewPatchRunsStore(f.d).List(context.Background(), host, "", "", "", "", 10, 0)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	var out []string
+	for _, r := range runs {
+		if r.ScheduleName == nil {
+			continue
+		}
+		message := r.ShellOutput
+		if r.ErrorMessage != nil {
+			message = *r.ErrorMessage
+		}
+		out = append(out, strings.TrimSpace(strings.Join([]string{r.Status, r.PatchType, message}, "|")))
+	}
+	return out
+}
+
 func (f *scheduleFixture) run(host string) db.PatchRun {
 	f.t.Helper()
 	for _, p := range f.queue.payloads {
@@ -202,8 +223,18 @@ func TestPatchScheduleSecurityOnly(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Identifier != strings.ToLower(guid) || items[0].Kind != store.PatchItemKindWUA {
 		t.Errorf("windows items = %+v, %v", items, err)
 	}
-	if _, r := f.state(id); r.Started != 2 || r.UpToDate != 1 || len(r.Skipped) != 1 || r.Skipped[0].HostID != arch {
-		t.Errorf("result = %+v", r)
+	_, r := f.state(id)
+	if r.Started != 2 || r.UpToDate != 1 || len(r.Skipped) != 1 || r.Skipped[0].HostID != arch {
+		t.Fatalf("result = %+v", r)
+	}
+	if h := f.history(clean); len(h) != 1 || h[0] != "completed|patch_package|"+strings.TrimSpace(nothingToInstallMessage) {
+		t.Errorf("history of the host without updates = %q", h)
+	}
+	if h := f.history(arch); len(h) != 1 || h[0] != "cancelled|patch_package|"+r.Skipped[0].Reason {
+		t.Errorf("history of the skipped host = %q", h)
+	}
+	if h := f.history(linux); len(h) != 1 {
+		t.Errorf("history of the patched host = %q", h)
 	}
 }
 
@@ -236,6 +267,9 @@ func TestPatchScheduleQueueFailureFreesTheHost(t *testing.T) {
 	}
 	if active, err := f.d.Queries.HostHasActivePatchRun(context.Background(), host); err != nil || active {
 		t.Errorf("the host is still blocked: %v, %v", active, err)
+	}
+	if h := f.history(host); len(h) != 1 || !strings.HasPrefix(h[0], "cancelled|patch_all|The run could not be started") {
+		t.Errorf("history = %q", h)
 	}
 }
 

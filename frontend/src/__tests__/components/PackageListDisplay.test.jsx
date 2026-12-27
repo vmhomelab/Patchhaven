@@ -114,3 +114,23 @@ describe("CompactPackageSummary", () => {
 		);
 	});
 });
+
+describe("runs of a schedule that patched nothing", () => {
+	it.each([
+		["completed", "Nothing to install"],
+		["cancelled", "Security updates"],
+	])("labels a %s run", (status, label) => {
+		const run = {
+			patch_type: "patch_package",
+			schedule_name: "Sunday",
+			status,
+		};
+		renderIn(<CompactPackageSummary run={run} />);
+		renderIn(
+			<div>
+				<PackageListDisplay run={run} />
+			</div>,
+		);
+		expect(screen.getAllByText(label)).toHaveLength(2);
+	});
+});

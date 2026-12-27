@@ -188,6 +188,8 @@ type Querier interface {
 	CreateHost(ctx context.Context, arg CreateHostParams) error
 	CreateHostGroup(ctx context.Context, arg CreateHostGroupParams) error
 	CreateHypervisor(ctx context.Context, arg CreateHypervisorParams) (Hypervisor, error)
+	// A run that is over before it started, so that the history shows every host of a schedule.
+	CreateIdlePatchScheduleRun(ctx context.Context, arg CreateIdlePatchScheduleRunParams) error
 	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (NotificationDestination, error)
 	CreateNotificationRoute(ctx context.Context, arg CreateNotificationRouteParams) (NotificationRoute, error)
 	CreateOidcUser(ctx context.Context, arg CreateOidcUserParams) error

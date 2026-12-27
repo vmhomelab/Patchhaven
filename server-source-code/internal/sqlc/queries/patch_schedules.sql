@@ -33,6 +33,11 @@ WHERE id = sqlc.arg('id') AND enabled AND next_run_at = sqlc.arg('due_at');
 -- name: SetPatchScheduleResult :exec
 UPDATE patch_schedules SET last_result = $2 WHERE id = $1;
 
+-- name: CreateIdlePatchScheduleRun :exec
+-- A run that is over before it started, so that the history shows every host of a schedule.
+INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, completed_at, created_at, updated_at)
+VALUES (sqlc.arg('id'), sqlc.arg('host_id'), sqlc.arg('job_id'), sqlc.arg('patch_type'), sqlc.arg('status'), sqlc.arg('shell_output'), sqlc.narg('error_message'), sqlc.arg('schedule_name')::text, NOW(), NOW(), NOW());
+
 -- name: ListPatchScheduleHosts :many
 SELECT h.id, h.friendly_name, h.api_id, h.os_type, h.package_manager, h.agent_version
 FROM hosts h

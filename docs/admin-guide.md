@@ -2239,7 +2239,7 @@ A schedule installs updates regularly, without anyone starting or approving the 
 | Take a snapshot of the VM before patching | Takes a [snapshot](#vm-snapshots) of each VM first and deletes it after the number of days you choose. |
 | Skip hosts that stay offline longer than | A host that is offline at the start is patched when it comes back within this time. After that, its run is cancelled until the next time. |
 
-**Run now** starts an active schedule within a minute. The list shows the next run, what the last run did, and why hosts were skipped. The runs themselves are under **Runs & History**, with the schedule under *Initiated by*.
+**Run now** starts an active schedule within a minute. The list shows the next run, what the last run did, and why hosts were skipped. The runs themselves are under **Runs & History**, with the schedule under *Initiated by*. Hosts that were not patched are listed there too: as completed with *Nothing to install* if no security updates were pending, or as cancelled with the reason if the host was skipped.
 
 What to know before you use it:
 

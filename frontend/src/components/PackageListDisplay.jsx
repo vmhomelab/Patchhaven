@@ -72,6 +72,12 @@ export function PackageNameList({
 	);
 }
 
+// A schedule that found nothing to patch leaves a run without packages.
+const noPackagesLabel = (run, fallback) => {
+	if (!run.schedule_name) return fallback;
+	return run.status === "completed" ? "Nothing to install" : "Security updates";
+};
+
 /**
  * Single-line, fixed-height summary of a patch run's packages. Used in table
  * rows and mobile cards where the full list would make rows inconsistently
@@ -106,7 +112,7 @@ export function CompactPackageSummary({ run, className = "" }) {
 				className={`flex items-center gap-1.5 text-sm text-secondary-500 dark:text-secondary-400 min-w-0 max-w-full ${className}`}
 			>
 				<Package className="h-4 w-4 shrink-0" />
-				<span className="truncate">—</span>
+				<span className="truncate">{noPackagesLabel(run, "—")}</span>
 			</span>
 		);
 	}
@@ -158,7 +164,7 @@ export function PackageListDisplay({ run }) {
 		[];
 
 	if (requested.length === 0) {
-		return " -";
+		return noPackagesLabel(run, " -");
 	}
 
 	return (

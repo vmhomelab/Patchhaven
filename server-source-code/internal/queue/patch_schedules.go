@@ -27,6 +27,8 @@ const (
 	// Past this age of the run, a restart would no longer be part of the maintenance window.
 	scheduleRebootLatest       = 6 * time.Hour
 	scheduleRebootDelaySeconds = 60
+
+	nothingToInstallMessage = "No security updates to install were pending on this host, so nothing was installed.\n"
 )
 
 type agentMessenger interface {
@@ -146,16 +148,38 @@ func (h *PatchSchedulesHandler) startRuns(ctx context.Context, d *database.DB, t
 	}
 	for _, host := range hosts {
 		started, reason := h.startRun(ctx, d, tenantHost, s, host, startBefore)
-		switch {
-		case started:
+		if started {
 			result.Started++
-		case reason == "":
+			continue
+		}
+		if reason == "" {
 			result.UpToDate++
-		default:
+		} else {
 			result.Skipped = append(result.Skipped, PatchScheduleSkip{HostID: host.ID, HostName: host.FriendlyName, Reason: reason})
+		}
+		if err := h.recordIdleRun(ctx, d, s, host.ID, reason); err != nil {
+			h.log.Error("patch schedules: record host without a run", "schedule_id", s.ID, "host_id", host.ID, "error", err)
 		}
 	}
 	return nil
+}
+
+// recordIdleRun adds a host to the run history that the schedule did not patch: as completed
+// when it had nothing to install, else as cancelled with the reason.
+func (h *PatchSchedulesHandler) recordIdleRun(ctx context.Context, d *database.DB, s db.PatchSchedule, hostID, reason string) error {
+	id := uuid.New().String()
+	run := db.CreateIdlePatchScheduleRunParams{
+		ID: id, HostID: hostID, JobID: "patch-run-" + id, PatchType: "patch_all", Status: "completed", ScheduleName: s.Name,
+	}
+	if s.SecurityOnly {
+		run.PatchType = "patch_package"
+	}
+	if reason == "" {
+		run.ShellOutput = nothingToInstallMessage
+	} else {
+		run.Status, run.ErrorMessage = "cancelled", &reason
+	}
+	return d.Queries.CreateIdlePatchScheduleRun(ctx, run)
 }
 
 // startRun queues a run for one host. Without one it returns why, or "" when the host has
@@ -233,8 +257,8 @@ func (h *PatchSchedulesHandler) startRun(ctx context.Context, d *database.DB, te
 		return fail(err)
 	}
 	if _, err := h.tasks.Enqueue(task); err != nil {
-		if _, cancelErr := runs.Cancel(ctx, payload.PatchRunID, "Failed to queue patch run"); cancelErr != nil {
-			h.log.Error("patch schedules: cancel unqueued run", "patch_run_id", payload.PatchRunID, "error", cancelErr)
+		if deleteErr := runs.Delete(ctx, payload.PatchRunID); deleteErr != nil {
+			h.log.Error("patch schedules: delete unqueued run", "patch_run_id", payload.PatchRunID, "error", deleteErr)
 		}
 		return fail(err)
 	}
