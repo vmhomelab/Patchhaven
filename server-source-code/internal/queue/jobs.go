@@ -60,6 +60,7 @@ const (
 	QueueContainerAutoUpdates    = "container-auto-updates"
 	TypeVMSnapshots              = "vm-snapshots"
 	QueueVMSnapshots             = "vm-snapshots"
+	TypeVMRollback               = "vm-rollback"
 	TypeUpdateThresholdMonitor   = "update-threshold-monitor"
 	QueueUpdateThresholdMonitor  = "update-threshold-monitor"
 	TypePatchRunCleanup          = "patch-run-cleanup"
@@ -855,6 +856,12 @@ func (h *RunPatchHandler) ProcessTask(ctx context.Context, t *asynq.Task) error 
 		}
 		h.log.Info("run_patch: run no longer awaiting dispatch, dropping task", "api_id", p.ApiID, "patch_run_id", p.PatchRunID, "status", status)
 		return nil
+	}
+	if rolling, err := h.db.DB(ctx).Queries.HasActiveVMRollback(ctx, run.HostID); err != nil {
+		return err
+	} else if rolling {
+		h.log.Info("run_patch: VM is being rolled back, waiting", "api_id", p.ApiID, "patch_run_id", p.PatchRunID)
+		return h.lookAgainSoon(ctx, p)
 	}
 	// Covers runs queued before the API refused them.
 	if store.RefusesSelectedPatch(run.HostPackageManager, run.PatchType) {

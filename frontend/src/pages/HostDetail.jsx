@@ -2213,7 +2213,12 @@ const HostDetail = () => {
 									{showMobileSnapshots ? "Hide" : "Show"}
 								</span>
 							</button>
-							{showMobileSnapshots && <HostSnapshots hostId={hostId} />}
+							{showMobileSnapshots && (
+								<HostSnapshots
+									hostId={hostId}
+									hostName={host.friendly_name || host.hostname || "host"}
+								/>
+							)}
 						</div>
 					)}
 					{/* Host Info Card */}
@@ -4971,7 +4976,10 @@ const HostDetail = () => {
 
 						{activeTab === "snapshots" &&
 							(hasModule("patching") ? (
-								<HostSnapshots hostId={hostId} />
+								<HostSnapshots
+									hostId={hostId}
+									hostName={host.friendly_name || host.hostname || "host"}
+								/>
 							) : (
 								<UpgradeRequiredContent module="patching" variant="inline" />
 							))}

@@ -1,7 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useAuth } from "../../contexts/AuthContext";
 import { formatDate, formatError } from "../../utils/api";
 import { patchingAPI } from "../../utils/patchingApi";
+import RollbackModal from "./RollbackModal";
+import RollbackStatus, { isRollbackActive } from "./RollbackStatus";
 
 const OWN_STATUS = {
 	creating: "Being created",
@@ -21,11 +25,15 @@ const deletion = ({ own, expires_at }) => {
 };
 
 // The snapshots of the VM a host runs in, asked from the hypervisor or provider.
-const HostSnapshots = ({ hostId }) => {
+const HostSnapshots = ({ hostId, hostName }) => {
+	const { canManageHosts, canManagePatching } = useAuth();
+	const [chosen, setChosen] = useState(null);
 	const { data, isLoading, error } = useQuery({
 		queryKey: ["patching-snapshots", "host", hostId],
 		queryFn: () => patchingAPI.getHostSnapshots(hostId),
 		staleTime: 30 * 1000,
+		refetchInterval: (query) =>
+			isRollbackActive(query.state.data?.rollback) ? 5000 : false,
 		retry: false,
 	});
 
@@ -43,7 +51,8 @@ const HostSnapshots = ({ hostId }) => {
 			</p>
 		);
 	}
-	const { vm, snapshots, problem } = data;
+	const { vm, snapshots, problem, rollback } = data;
+	const canRollBack = vm && canManageHosts() && canManagePatching();
 	return (
 		<div className="space-y-4">
 			{vm ? (
@@ -52,8 +61,7 @@ const HostSnapshots = ({ hostId }) => {
 					<strong>
 						{vm.name} ({vm.ref})
 					</strong>{" "}
-					on {vm.hypervisor_name}. To roll back, use the interface of the server
-					or provider.
+					on {vm.hypervisor_name}.
 				</p>
 			) : (
 				<p
@@ -68,6 +76,7 @@ const HostSnapshots = ({ hostId }) => {
 					.
 				</p>
 			)}
+			{rollback && <RollbackStatus rollback={rollback} />}
 			{problem && (
 				<p
 					role="alert"
@@ -93,11 +102,16 @@ const HostSnapshots = ({ hostId }) => {
 										{label}
 									</th>
 								))}
+								{canRollBack && (
+									<th className="py-2">
+										<span className="sr-only">Actions</span>
+									</th>
+								)}
 							</tr>
 						</thead>
 						<tbody className="divide-y divide-secondary-200 dark:divide-secondary-600">
 							{snapshots.map((s) => (
-								<tr key={`${s.name}-${s.created_at}`} className="align-top">
+								<tr key={s.id || s.name} className="align-top">
 									<td className="py-2 pr-4 max-w-md break-words">
 										{s.name}
 										{s.description && !s.own && (
@@ -131,11 +145,37 @@ const HostSnapshots = ({ hostId }) => {
 										)}
 									</td>
 									<td className="py-2 pr-4">{deletion(s)}</td>
+									{canRollBack && (
+										<td className="py-2 text-right">
+											{s.listed && (
+												<button
+													type="button"
+													className="btn-outline text-xs whitespace-nowrap"
+													disabled={
+														isRollbackActive(rollback) ||
+														s.own?.status === "deleting"
+													}
+													onClick={() => setChosen(s)}
+												>
+													Roll back
+												</button>
+											)}
+										</td>
+									)}
 								</tr>
 							))}
 						</tbody>
 					</table>
 				</div>
+			)}
+			{chosen && vm && (
+				<RollbackModal
+					hostId={hostId}
+					hostName={hostName}
+					vm={vm}
+					snapshot={chosen}
+					onClose={() => setChosen(null)}
+				/>
 			)}
 		</div>
 	);

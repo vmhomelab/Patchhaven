@@ -70,7 +70,7 @@ Patchhaven uses a lightweight agent model:
 | **Package Tracking** | Package inventory, outdated package counts, and repository tracking per host |
 | **Compliance Scanning** | OpenSCAP CIS Benchmark scans and Docker Bench for Security (scheduled or on-demand) |
 | **Patching** | Updates on demand with dry-run and approval, or by [recurring schedule](#recurring-patch-schedules), with restarts if you allow them |
-| **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo, and a [service check](#service-check) afterwards |
+| **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo with a [rollback](#vm-rollback), and a [service check](#service-check) afterwards |
 | **Docker** | Container discovery and status tracking, and [container updates](#updating-a-container) by hand or automatically |
 | **Disk Usage** | Usage of every volume, with an alert when [disk space](#disk-usage) runs low |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
@@ -1028,7 +1028,7 @@ Quick reference for the most-asked "how do I…" questions:
 | Remove a Windows update that causes problems | **Remote Actions** tab → **Installed Windows updates** → **Uninstall** |
 | Switch SSH, RDP, PowerShell or patch scripts on | **Integrations** tab → [Agent Settings](#agent-settings-tab) |
 | See how full the disks are | **System** tab → **Disk Usage** |
-| See the snapshots of the VM | **Snapshots** tab |
+| See the snapshots of the VM, or [roll back](#vm-rollback) to one | **Snapshots** tab |
 | Reach a VM whose network or agent does not work | **Console** tab |
 | Permanently remove the host | Page header → trash icon |
 
@@ -2462,7 +2462,7 @@ This chapter covers what turns single patch runs into regular maintenance: sched
 
 ### Overview
 
-Each function except the service check has its own tab on the **Patching** page.
+Each function except the rollback and the service check has its own tab on the **Patching** page.
 
 | Function | Tab | View | Change | Module |
 |---|---|---|---|---|
@@ -2470,6 +2470,7 @@ Each function except the service check has its own tab on the **Patching** page.
 | [Package exclusions](#package-exclusions) | **Exclusions** | `can_view_hosts` | `can_manage_patching` | `patching` |
 | [Scripts before and after patching](#patch-scripts) | **Scripts** | `can_view_hosts` | `can_run_scripts` | `patching` |
 | [Snapshots before patching](#vm-snapshots) | **Snapshots** | `can_view_hosts` | See [Snapshots](#vm-snapshots) | `patching` |
+| [Rollback to a snapshot](#vm-rollback) | None, see the **Snapshots** tab of a host | `can_view_hosts` | `can_manage_hosts` and `can_manage_patching` | `patching` |
 | [Service check](#service-check) | None, always on | `can_view_hosts` | `can_manage_hosts` to dismiss a service | None |
 
 A run that uses all of them goes through these steps:
@@ -2596,9 +2597,9 @@ pveum acl modify /vms -user patchmon@pve -role Patchhaven
 pveum user token add patchmon@pve snapshots -privsep 0
 ```
 
-On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
+On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. To [roll back](#vm-rollback) from Patchhaven, add **Snapshot management → Revert to snapshot** and **Interaction → Power on**. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
 
-At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
+At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. To [roll back](#vm-rollback) from Patchhaven, it also needs to roll back snapshots and to start instances. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
 
 **2. Add the connection** under **Patching → Snapshots** (needs `can_manage_settings`). Patchhaven signs in before it saves. If the server has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Patchhaven then only accepts this certificate, so confirm the new one here after the certificate is renewed. The Patchhaven server must be able to reach the address; for Contabo these are `api.contabo.com` and `auth.contabo.com` on port 443. Add a Proxmox cluster only once.
 
@@ -2612,16 +2613,31 @@ At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/
 | No VM is found, or the snapshot fails | The run fails and nothing is installed, unless you chose **Also patch hosts without a snapshot** |
 | The snapshot cannot be deleted | Patchhaven tries again every hour and shows the reason under **Patching → Snapshots** |
 
-The **Snapshots** tab on the page of a host lists all snapshots its VM has at the moment, with those taken by other people or tools. It only shows them: delete Patchhaven's own ones under **Patching → Snapshots**, and the others on the server. If the server does not answer, only Patchhaven's own ones are listed.
+The **Snapshots** tab on the page of a host lists all snapshots its VM has at the moment, with those taken by other people or tools. You can [roll back](#vm-rollback) to any of them there. Delete Patchhaven's own ones under **Patching → Snapshots**, and the others on the server. If the server does not answer, only Patchhaven's own ones are listed.
 
 - **A snapshot is not a backup.** It lies on the same storage as the VM and grows while it exists. Leave enough free space, and do not keep it longer than you need.
-- **To roll back**, use the interface of Proxmox, vSphere or Contabo. Everything the VM has written since the snapshot is lost.
-- Snapshots do not contain the memory of the VM. After a rollback it is switched off or starts as after a power failure.
+- Snapshots do not contain the memory of the VM. After a rollback it starts as after a power failure.
 - **At Contabo the plan limits how many snapshots a VPS can have**, and your own ones count too. If there is no room for another, the snapshot fails. Do not keep snapshots longer than the time between two patch runs. Contabo itself deletes snapshots after 30 days, and rolling back to one deletes all newer ones.
 - On Proxmox VE the storage must support snapshots, for example ZFS, LVM-thin, Ceph or qcow2 files. Containers with bind mounts cannot be snapshotted.
 - Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
 - If you delete a connection, its snapshots stay on the server, and you have to delete them there.
 - A validation (dry run) takes no snapshot.
+
+<a id="vm-rollback"></a>
+
+#### Rolling Back to a Snapshot
+
+If a host does not work any more after patching, open the **Snapshots** tab on its page and choose **Roll back** next to the snapshot. This needs both `can_manage_hosts` and `can_manage_patching`. To confirm, type the name of the host. The tab then shows how the rollback is getting on, and the audit log records who asked for it.
+
+**Everything the VM has written since the snapshot is lost**, including the data of its applications, and this cannot be undone.
+
+- Patchhaven stops the VM if the server requires it, rolls back and starts the VM again, unless you turn off **Start the VM afterwards**. If it does not start within 5 minutes, start it on the server; the tab shows the reason. Proxmox VE before 7.3 needs the additional privilege `VM.PowerMgmt` for the start.
+- Patch runs that are waiting or running on the host are ended. New ones wait until the rollback is over.
+- **The updates are gone too, so the next patch run installs them again.** If one of them caused the problem, [exclude its package](#package-exclusions) first, and pause schedules that include the host.
+- If another operation, such as a backup, locks the VM, Patchhaven tries again for 5 minutes and then gives up. Nothing is changed in that case.
+- With ZFS, Proxmox VE can only return to the newest snapshot. Delete the newer ones first.
+- Contabo deletes all snapshots that are newer than the one you return to. It does not report when a rollback is finished, so Patchhaven waits a minute before it starts the VPS.
+- Containers and disks that are not part of the snapshot, such as independent disks on vSphere, keep their state.
 
 ---
 
@@ -5541,7 +5557,7 @@ Create, modify and delete hosts, packages, and containers.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; restart hosts; change agent settings, VNC settings and the VM of a host |
+| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; restart hosts; change agent settings, VNC settings and the VM of a host; with `can_manage_patching`, roll a host back to a snapshot |
 | `can_manage_packages` | Manage Packages | Edit package inventory and metadata |
 | `can_manage_docker` | Manage Docker | Update Docker containers; delete Docker containers, images, volumes and networks |
 

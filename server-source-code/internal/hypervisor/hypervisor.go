@@ -31,6 +31,8 @@ const requestTimeout = 30 * time.Second
 var (
 	// ErrVMNotFound means the VM does not exist or the account may not see it.
 	ErrVMNotFound = errors.New("the VM no longer exists, or the account may not see it")
+	// ErrSnapshotNotFound means that the VM does not have the snapshot.
+	ErrSnapshotNotFound = errors.New("the snapshot no longer exists")
 	// ErrBusy means another operation, such as a backup, currently locks the VM.
 	ErrBusy = errors.New("the VM is locked by another operation")
 )
@@ -60,6 +62,8 @@ type VM struct {
 
 // Snapshot is a snapshot of a VM, whoever took it.
 type Snapshot struct {
+	// ID is what StartRollback wants. Names are not always unique.
+	ID          string
 	Name        string
 	Description string
 	CreatedAt   time.Time // zero when unknown
@@ -77,6 +81,12 @@ type Client interface {
 	StartDelete(ctx context.Context, ref, name string) (task string, err error)
 	HasSnapshot(ctx context.Context, ref, name string) (bool, error)
 	ListSnapshots(ctx context.Context, ref string) ([]Snapshot, error)
+	// StartRollback returns a VM to a snapshot and returns a task to pass to TaskDone. start asks
+	// to start it afterwards as part of that, which not every server does: see PowerOn.
+	StartRollback(ctx context.Context, ref, snapshotID string, start bool) (task string, err error)
+	// PowerOn starts a VM that is off and does not wait for it. It reports whether the VM was
+	// running already, so call it until it does.
+	PowerOn(ctx context.Context, ref string) (running bool, err error)
 	// TaskDone reports whether a task has ended. taskErr says why it failed, err why its
 	// state could not be read.
 	TaskDone(ctx context.Context, task string) (done bool, taskErr, err error)

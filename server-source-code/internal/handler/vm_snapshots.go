@@ -10,16 +10,19 @@ import (
 	"time"
 	"unicode/utf8"
 
+	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/middleware"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/queue"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/vmsnapshot"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -47,12 +50,13 @@ type VMSnapshotsHandler struct {
 	audit       *store.AuditLogsStore
 	enc         *util.Encryption
 	snapshots   *vmsnapshot.Service
+	queue       *asynq.Client
 	log         *slog.Logger
 }
 
 // NewVMSnapshotsHandler creates the handler.
-func NewVMSnapshotsHandler(db database.DBProvider, permissions *store.PermissionsStore, audit *store.AuditLogsStore, enc *util.Encryption, log *slog.Logger) *VMSnapshotsHandler {
-	return &VMSnapshotsHandler{db: db, permissions: permissions, audit: audit, enc: enc, snapshots: vmsnapshot.New(enc, log), log: log}
+func NewVMSnapshotsHandler(db database.DBProvider, permissions *store.PermissionsStore, audit *store.AuditLogsStore, enc *util.Encryption, queueClient *asynq.Client, log *slog.Logger) *VMSnapshotsHandler {
+	return &VMSnapshotsHandler{db: db, permissions: permissions, audit: audit, enc: enc, snapshots: vmsnapshot.New(enc, log), queue: queueClient, log: log}
 }
 
 type hypervisorRequest struct {
@@ -405,15 +409,21 @@ func (h *VMSnapshotsHandler) ListSnapshots(w http.ResponseWriter, r *http.Reques
 
 // ListHostSnapshots handles GET /patching/host-vms/{hostId}/snapshots.
 func (h *VMSnapshotsHandler) ListHostSnapshots(w http.ResponseWriter, r *http.Request) {
-	found, err := h.snapshots.ForHost(r.Context(), h.db.DB(r.Context()), chi.URLParam(r, "hostId"))
+	d, hostID := h.db.DB(r.Context()), chi.URLParam(r, "hostId")
+	found, err := h.snapshots.ForHost(r.Context(), d, hostID)
 	if err != nil {
 		h.fail(w, "list snapshots of a host", err)
+		return
+	}
+	rollback, err := h.snapshots.LatestRollback(r.Context(), d, hostID)
+	if err != nil {
+		h.fail(w, "load rollback of a host", err)
 		return
 	}
 	list := make([]map[string]any, len(found.Snapshots))
 	for i, s := range found.Snapshots {
 		one := map[string]any{
-			"name": s.Name, "description": s.Description, "hypervisor_name": s.Hypervisor, "listed": s.Listed,
+			"id": s.ID, "name": s.Name, "description": s.Description, "hypervisor_name": s.Hypervisor, "listed": s.Listed,
 			"created_at": timeToISOPtr(s.CreatedAt), "expires_at": timeToISOPtr(s.ExpiresAt), "own": nil,
 		}
 		if o := s.Own; o != nil {
@@ -421,11 +431,70 @@ func (h *VMSnapshotsHandler) ListHostSnapshots(w http.ResponseWriter, r *http.Re
 		}
 		list[i] = one
 	}
-	out := map[string]any{"vm": nil, "snapshots": list, "problem": found.Problem}
+	out := map[string]any{"vm": nil, "snapshots": list, "problem": found.Problem, "rollback": rollbackResponse(rollback)}
 	if found.VM != nil {
-		out["vm"] = map[string]any{"name": found.VM.VmName, "ref": found.VM.VmRef, "manual": found.VM.Manual, "hypervisor_name": found.Hypervisor}
+		out["vm"] = map[string]any{"name": found.VM.VmName, "ref": found.VM.VmRef, "manual": found.VM.Manual, "hypervisor_name": found.Hypervisor, "hypervisor_kind": found.HypervisorKind}
 	}
 	JSON(w, http.StatusOK, out)
+}
+
+func rollbackResponse(rb *db.VmRollback) map[string]any {
+	if rb == nil {
+		return nil
+	}
+	return map[string]any{
+		"id": rb.ID, "vm_name": rb.VmName, "snapshot_name": rb.SnapshotName, "start": rb.StartVm, "status": rb.Status, "message": rb.Message,
+		"created_at": pgTimeToISOPtr(rb.CreatedAt), "completed_at": pgTimeToISOPtr(rb.CompletedAt),
+	}
+}
+
+// RollBackHost handles POST /patching/host-vms/{hostId}/rollback. The queue carries it out.
+func (h *VMSnapshotsHandler) RollBackHost(w http.ResponseWriter, r *http.Request) {
+	// It throws data away and undoes patches, so it takes the permission for both.
+	if !roleHas(r, h.permissions, func(p *models.RolePermission) bool { return p.CanManageHosts && p.CanManagePatching }) {
+		Error(w, http.StatusForbidden, "You need the permissions to manage hosts and to manage patching")
+		return
+	}
+	var body struct {
+		SnapshotID string `json:"snapshot_id"`
+		Start      *bool  `json:"start"`
+	}
+	if err := decodeJSON(r, &body); err != nil || body.SnapshotID == "" || body.Start == nil {
+		Error(w, http.StatusBadRequest, "Choose a snapshot")
+		return
+	}
+	hostID := chi.URLParam(r, "hostId")
+	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
+	rb, err := h.snapshots.RequestRollback(r.Context(), h.db.DB(r.Context()), hostID, body.SnapshotID, *body.Start, userID)
+	var unavailable *vmsnapshot.UnavailableError
+	switch {
+	case errors.Is(err, vmsnapshot.ErrRollbackActive):
+		Error(w, http.StatusConflict, "A rollback of this host is already in progress")
+		return
+	case errors.Is(err, vmsnapshot.ErrSnapshotBeingDeleted):
+		Error(w, http.StatusConflict, "This snapshot is being deleted")
+		return
+	case errors.As(err, &unavailable):
+		Error(w, http.StatusBadGateway, "The VM cannot be rolled back: "+unavailable.Error())
+		return
+	case err != nil:
+		h.fail(w, "request rollback", err)
+		return
+	}
+	h.record(r, "vm_rollback_requested", map[string]any{
+		"host_id": hostID, "rollback_id": rb.ID, "vm_ref": rb.VmRef, "vm_name": rb.VmName, "snapshot_name": rb.SnapshotName, "start": rb.StartVm,
+	})
+	if h.queue != nil {
+		task, err := queue.NewVMRollbackTask(queue.VMRollbackPayload{RollbackID: rb.ID, Host: hostctx.TenantHostKey(r.Context())})
+		if err == nil {
+			_, err = h.queue.EnqueueContext(r.Context(), task)
+		}
+		if err != nil {
+			// The pass over the snapshots picks it up within a minute.
+			h.log.Warn("vm snapshots: queue rollback", "rollback_id", rb.ID, "error", err)
+		}
+	}
+	JSON(w, http.StatusAccepted, map[string]any{"rollback": rollbackResponse(&rb)})
 }
 
 // DeleteSnapshot handles DELETE /patching/snapshots/{id}. The queue deletes it within a minute.

@@ -56,6 +56,12 @@ type Server struct {
 	Hold bool
 	// Fail makes tasks end with this error.
 	Fail string
+	// Old is a version that cannot start a VM after a rollback.
+	Old bool
+	// NoStart means that the account may not start VMs.
+	NoStart bool
+	// Rollbacks are the snapshots that VMs were returned to, such as "100 before".
+	Rollbacks []string
 	// VNC connects to the screen of a VM. The password is empty for containers, which use the
 	// first characters of the ticket. Without VNC the console sends back what it receives.
 	VNC func(password string) (net.Conn, error)
@@ -121,6 +127,32 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE "+guest+"/snapshot/{name}", s.guest(func(w http.ResponseWriter, r *http.Request, g *Guest) {
 		name := r.PathValue("name")
 		s.start(w, g, func() { g.Snapshots = slices.DeleteFunc(g.Snapshots, func(n string) bool { return n == name }) })
+	}))
+	mux.HandleFunc("POST "+guest+"/snapshot/{name}/rollback", s.guest(func(w http.ResponseWriter, r *http.Request, g *Guest) {
+		if s.Old && r.FormValue("start") != "" {
+			http.Error(w, `{"data":null,"errors":{"start":"property is not defined in schema and the schema does not allow additional properties"}}`, http.StatusBadRequest)
+			return
+		}
+		off := r.FormValue("start") == ""
+		s.start(w, g, func() {
+			s.Rollbacks = append(s.Rollbacks, r.PathValue("vmid")+" "+r.PathValue("name"))
+			g.Off = off
+		})
+	}))
+	mux.HandleFunc("GET "+guest+"/status/current", s.guest(func(w http.ResponseWriter, _ *http.Request, g *Guest) {
+		status := "running"
+		if g.Off {
+			status = "stopped"
+		}
+		reply(w, map[string]any{"status": status})
+	}))
+	mux.HandleFunc("POST "+guest+"/status/start", s.guest(func(w http.ResponseWriter, _ *http.Request, g *Guest) {
+		if s.NoStart {
+			http.Error(w, `{"data":null,"message":"Permission check failed (/vms, VM.PowerMgmt)"}`, http.StatusForbidden)
+			return
+		}
+		s.start(w, g, func() {})
+		g.Off = false
 	}))
 	mux.HandleFunc("GET /api2/json/nodes/{node}/tasks/{upid}/status", func(w http.ResponseWriter, r *http.Request) {
 		t := s.tasks[r.PathValue("upid")]

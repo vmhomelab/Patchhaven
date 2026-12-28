@@ -67,16 +67,7 @@ func (h *RunPatchHandler) takeSnapshot(ctx context.Context, p RunPatchPayload, r
 	}
 	switch {
 	case progress == vmsnapshot.Waiting:
-		currentTaskID, _ := asynq.GetTaskID(ctx)
-		task, err := NewRunPatchRetryTask(p, NextRunPatchRetryTaskID(p.PatchRunID, currentTaskID))
-		if err != nil {
-			return false, err
-		}
-		_, err = h.queueClient.Enqueue(task, asynq.ProcessIn(snapshotPollInterval))
-		if errors.Is(err, asynq.ErrTaskIDConflict) {
-			err = nil
-		}
-		return false, err
+		return false, h.lookAgainSoon(ctx, p)
 	case progress == vmsnapshot.Failed && run.SnapshotRequired:
 		reason := "Nothing was installed, because no snapshot could be taken: " + message
 		if err := h.patchRuns.FailRun(ctx, p.PatchRunID, reason); err != nil {
@@ -89,6 +80,19 @@ func (h *RunPatchHandler) takeSnapshot(ctx context.Context, p RunPatchPayload, r
 	// Talking to the hypervisor takes a while, and the run may have been stopped meanwhile.
 	current, err := h.patchRuns.GetByID(ctx, p.PatchRunID)
 	return err == nil && current != nil && current.Status == "queued", err
+}
+
+func (h *RunPatchHandler) lookAgainSoon(ctx context.Context, p RunPatchPayload) error {
+	currentTaskID, _ := asynq.GetTaskID(ctx)
+	task, err := NewRunPatchRetryTask(p, NextRunPatchRetryTaskID(p.PatchRunID, currentTaskID))
+	if err != nil {
+		return err
+	}
+	_, err = h.queueClient.Enqueue(task, asynq.ProcessIn(snapshotPollInterval))
+	if errors.Is(err, asynq.ErrTaskIDConflict) {
+		return nil
+	}
+	return err
 }
 
 func (h *RunPatchHandler) notifySnapshotFailed(ctx context.Context, p RunPatchPayload, run *db.GetPatchRunByIDRow, reason string) {

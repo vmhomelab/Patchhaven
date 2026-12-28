@@ -25,14 +25,14 @@ func newVMSnapshotHandler(t *testing.T) (*patchScriptFixture, *VMSnapshotsHandle
 	t.Setenv("SESSION_SECRET", "test")
 	f := newPatchScriptFixture(t)
 	perms := store.NewPermissionsStore(f.d)
-	if err := perms.UpsertRole(context.Background(), &models.RolePermission{Role: "boss", CanViewHosts: true, CanManageSettings: true}); err != nil {
+	if err := perms.UpsertRole(context.Background(), &models.RolePermission{Role: "boss", CanViewHosts: true, CanManageSettings: true, CanManageHosts: true, CanManagePatching: true}); err != nil {
 		t.Fatal(err)
 	}
 	enc, err := util.NewEncryption()
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := NewVMSnapshotsHandler(f.d, perms, store.NewAuditLogsStore(f.d), enc, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	h := NewVMSnapshotsHandler(f.d, perms, store.NewAuditLogsStore(f.d), enc, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.router.Get("/hypervisors", h.ListHypervisors)
 	f.router.Post("/hypervisors", h.CreateHypervisor)
 	f.router.Put("/hypervisors/{id}", h.UpdateHypervisor)
@@ -42,6 +42,7 @@ func newVMSnapshotHandler(t *testing.T) (*patchScriptFixture, *VMSnapshotsHandle
 	f.router.Put("/host-vms/{hostId}", h.SetHostVM)
 	f.router.Delete("/host-vms/{hostId}", h.ResetHostVM)
 	f.router.Get("/host-vms/{hostId}/snapshots", h.ListHostSnapshots)
+	f.router.Post("/host-vms/{hostId}/rollback", h.RollBackHost)
 	f.router.Get("/snapshots", h.ListSnapshots)
 	f.router.Delete("/snapshots/{id}", h.DeleteSnapshot)
 	return f, h
@@ -169,6 +170,20 @@ func TestVMIsChosenByHand(t *testing.T) {
 	out := f.want(http.StatusOK, "GET", "/host-vms/"+host+"/snapshots", "patcher", nil)
 	if s := out["snapshots"].([]any)[0].(map[string]any); s["name"] != "mine" || s["own"] != nil || s["created_at"] != "2026-12-01T08:00:00Z" || s["expires_at"] != nil {
 		t.Errorf("snapshot = %v", s)
+	}
+	if out["rollback"] != nil {
+		t.Errorf("rollback = %v", out["rollback"])
+	}
+	path := "/host-vms/" + host + "/rollback"
+	body := map[string]any{"snapshot_id": "mine", "start": true}
+	f.want(http.StatusForbidden, "POST", path, "patcher", body)
+	f.want(http.StatusBadRequest, "POST", path, "boss", map[string]any{"snapshot_id": "mine"})
+	f.want(http.StatusBadGateway, "POST", path, "boss", map[string]any{"snapshot_id": "gone", "start": true})
+	f.want(http.StatusAccepted, "POST", path, "boss", body)
+	f.want(http.StatusConflict, "POST", path, "boss", body)
+	out = f.want(http.StatusOK, "GET", "/host-vms/"+host+"/snapshots", "patcher", nil)
+	if rb, _ := out["rollback"].(map[string]any); rb["status"] != "queued" || rb["snapshot_name"] != "mine" {
+		t.Errorf("rollback = %v", out["rollback"])
 	}
 	f.want(http.StatusNoContent, "DELETE", "/host-vms/"+host, "boss", nil)
 	if vm() != nil {

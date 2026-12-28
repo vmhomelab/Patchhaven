@@ -79,6 +79,29 @@ func TestContaboWaitsUntilTheSnapshotIsListed(t *testing.T) {
 	}
 }
 
+func TestContaboRollback(t *testing.T) {
+	contaboRollbackTime = 0
+	defer func() { contaboRollbackTime = time.Minute }()
+	srv := contabotest.New(t, &contabotest.Instance{ID: 100})
+	c, _ := Connect(t.Context(), contaboConfig(srv))
+	defer c.Close()
+	rollBack(t, c, "100")
+	if i := srv.Instances[0]; i.RolledBackTo != i.Snapshots[0].ID || i.Off {
+		t.Errorf("instance = %+v", i)
+	}
+	if _, err := c.StartRollback(t.Context(), "100", "gone", true); !errors.Is(err, ErrSnapshotNotFound) {
+		t.Errorf("missing snapshot: %v", err)
+	}
+	contaboRollbackTime = time.Minute
+	task, err := c.StartRollback(t.Context(), "100", srv.Instances[0].Snapshots[0].ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, _, err := c.TaskDone(t.Context(), task); done || err != nil {
+		t.Errorf("done at once: %v, %v", done, err)
+	}
+}
+
 func TestContaboRefuses(t *testing.T) {
 	srv := contabotest.New(t, &contabotest.Instance{ID: 100})
 	srv.Limit = 0

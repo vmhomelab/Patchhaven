@@ -277,6 +277,8 @@ type Querier interface {
 	// An agent reports the start of a run at once. One that never does is too old to know
 	// exclusions, and it has ignored the whole run.
 	FailPatchRunsIgnoredForExclusions(ctx context.Context, errorMessage string) ([]FailPatchRunsIgnoredForExclusionsRow, error)
+	// Ends the patch runs of a host that was returned to an earlier state.
+	FailPatchRunsOfHost(ctx context.Context, arg FailPatchRunsOfHostParams) error
 	FailPendingHostCommand(ctx context.Context, arg FailPendingHostCommandParams) (int64, error)
 	// An agent picks a command up within seconds and always reports within its time limit, so a
 	// command past either deadline was lost, for example because the host restarted.
@@ -436,6 +438,8 @@ type Querier interface {
 	GetLatestComplianceScanByHost(ctx context.Context, hostID string) (GetLatestComplianceScanByHostRow, error)
 	GetLatestComplianceScanByHostAndType(ctx context.Context, arg GetLatestComplianceScanByHostAndTypeParams) (GetLatestComplianceScanByHostAndTypeRow, error)
 	GetLatestSystemStatistics(ctx context.Context) (GetLatestSystemStatisticsRow, error)
+	// The last rollback of a host, unless it ended before the given time.
+	GetLatestVMRollback(ctx context.Context, arg GetLatestVMRollbackParams) (VmRollback, error)
 	GetNavigationStats(ctx context.Context) (GetNavigationStatsRow, error)
 	// Networks
 	GetNetworkByID(ctx context.Context, id string) (DockerNetwork, error)
@@ -515,6 +519,7 @@ type Querier interface {
 	GetUserByOidcSubOrEmail(ctx context.Context, arg GetUserByOidcSubOrEmailParams) (User, error)
 	GetUserByUsername(ctx context.Context, lower string) (User, error)
 	GetUserByUsernameOrEmail(ctx context.Context, lower string) (User, error)
+	GetVMRollback(ctx context.Context, id string) (VmRollback, error)
 	GetVMSnapshot(ctx context.Context, id string) (VmSnapshot, error)
 	GetVMSnapshotByRun(ctx context.Context, patchRunID string) (VmSnapshot, error)
 	// Volumes
@@ -522,6 +527,7 @@ type Querier interface {
 	GetVolumesByHostID(ctx context.Context, hostID string) ([]DockerVolume, error)
 	GlobalSearch(ctx context.Context, search string) ([]GlobalSearchRow, error)
 	HasActiveContainerUpdate(ctx context.Context, arg HasActiveContainerUpdateParams) (bool, error)
+	HasActiveVMRollback(ctx context.Context, hostID string) (bool, error)
 	HostHasActivePatchRun(ctx context.Context, hostID string) (bool, error)
 	HostHasJobHistory(ctx context.Context, arg HostHasJobHistoryParams) (bool, error)
 	HostInHostGroup(ctx context.Context, arg HostInHostGroupParams) (bool, error)
@@ -549,11 +555,13 @@ type Querier interface {
 	// "—" for them). agent_execution_ms is the agent-side data-collection time
 	// shipped on the wire; nullable for older agents.
 	InsertUpdateHistory(ctx context.Context, arg InsertUpdateHistoryParams) error
+	InsertVMRollback(ctx context.Context, arg InsertVMRollbackParams) (VmRollback, error)
 	InsertVMSnapshot(ctx context.Context, arg InsertVMSnapshotParams) (VmSnapshot, error)
 	ListActiveAlertsByType(ctx context.Context, type_ string) ([]ListActiveAlertsByTypeRow, error)
 	ListActiveComplianceScans(ctx context.Context) ([]ListActiveComplianceScansRow, error)
 	ListActivePatchRuns(ctx context.Context) ([]ListActivePatchRunsRow, error)
 	ListActiveUsers(ctx context.Context) ([]User, error)
+	ListActiveVMRollbacks(ctx context.Context) ([]VmRollback, error)
 	ListAgentActivity(ctx context.Context, arg ListAgentActivityParams) ([]ListAgentActivityRow, error)
 	ListAlertActions(ctx context.Context) ([]AlertAction, error)
 	ListAlertConfig(ctx context.Context) ([]ListAlertConfigRow, error)
@@ -814,6 +822,8 @@ type Querier interface {
 	UpdateUserOidcProfile(ctx context.Context, arg UpdateUserOidcProfileParams) error
 	UpdateUserOidcProvider(ctx context.Context, arg UpdateUserOidcProviderParams) error
 	UpdateUserPreferences(ctx context.Context, arg UpdateUserPreferencesParams) error
+	// Changes nothing when another worker was faster.
+	UpdateVMRollback(ctx context.Context, arg UpdateVMRollbackParams) (int64, error)
 	UpdateVMSnapshot(ctx context.Context, arg UpdateVMSnapshotParams) error
 	UpgradePasswordHash(ctx context.Context, arg UpgradePasswordHashParams) (int64, error)
 	UpsertAlertConfig(ctx context.Context, arg UpsertAlertConfigParams) (AlertConfig, error)

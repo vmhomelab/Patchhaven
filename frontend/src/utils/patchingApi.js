@@ -256,6 +256,13 @@ export const patchingAPI = {
 		api
 			.get(`/patching/host-vms/${encodeURIComponent(hostId)}/snapshots`)
 			.then((res) => res.data),
+	rollBackHost: (hostId, snapshotId, start) =>
+		api
+			.post(`/patching/host-vms/${encodeURIComponent(hostId)}/rollback`, {
+				snapshot_id: snapshotId,
+				start,
+			})
+			.then((res) => res.data),
 	openConsole: (hostId) =>
 		api
 			.post(`/patching/host-vms/${encodeURIComponent(hostId)}/console`)

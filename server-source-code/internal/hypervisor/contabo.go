@@ -27,13 +27,18 @@ const (
 	contaboTries       = 3
 )
 
-var contaboRetryWait = 2 * time.Second
+var (
+	contaboRetryWait = 2 * time.Second
+	// contaboRollbackTime is how long a rollback is given, because nothing shows when it is over.
+	contaboRollbackTime = time.Minute
+)
 
 var errContaboNotFound = errors.New("Contabo: not found") //nolint:staticcheck // a name
 
 // contabo manages the snapshots of VPS at Contabo. The API has no tasks: it answers once it has
 // accepted a request, so a task here is "<create|delete> <instance> <snapshot name>", and it
-// has ended when the snapshot turns up in the list or disappears from it.
+// has ended when the snapshot turns up in the list or disappears from it. A rollback is
+// "rollback <instance> <Unix time>" and counts as ended after a while.
 type contabo struct {
 	base, tokenURL string
 	form           url.Values
@@ -47,6 +52,7 @@ type contaboInstance struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"displayName"`
 	MACAddress  string `json:"macAddress"`
+	Status      string `json:"status"` // such as running or stopped
 }
 
 func (i contaboInstance) vm() VM {
@@ -256,14 +262,19 @@ func (c *contabo) VM(ctx context.Context, ref string) (VM, error) {
 	if err != nil {
 		return VM{}, err
 	}
+	instance, err := c.instance(ctx, path)
+	return instance.vm(), err
+}
+
+func (c *contabo) instance(ctx context.Context, path string) (contaboInstance, error) {
 	var instances []contaboInstance
 	if _, err := c.do(ctx, http.MethodGet, path, nil, &instances); err != nil {
-		return VM{}, instanceError(err)
+		return contaboInstance{}, instanceError(err)
 	}
 	if len(instances) == 0 {
-		return VM{}, ErrVMNotFound
+		return contaboInstance{}, ErrVMNotFound
 	}
-	return instances[0].vm(), nil
+	return instances[0], nil
 }
 
 // snapshot returns the ID of the snapshot with that name, or "" when there is none.
@@ -302,7 +313,7 @@ func (c *contabo) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, er
 	}
 	snapshots := make([]Snapshot, len(found))
 	for i, s := range found {
-		snapshots[i] = Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description)}
+		snapshots[i] = Snapshot{ID: s.SnapshotID, Name: s.Name, Description: strings.TrimSpace(s.Description)}
 		// A date that cannot be read is left out.
 		snapshots[i].CreatedAt, _ = time.Parse(time.RFC3339, s.CreatedDate)
 		snapshots[i].ExpiresAt, _ = time.Parse(time.RFC3339, s.AutoDeleteDate)
@@ -353,10 +364,46 @@ func (c *contabo) StartDelete(ctx context.Context, ref, name string) (string, er
 	return "delete " + ref + " " + name, nil
 }
 
+func (c *contabo) StartRollback(ctx context.Context, ref, snapshotID string, _ bool) (string, error) {
+	path, err := instancePath(ref)
+	if err != nil {
+		return "", err
+	}
+	// Otherwise a timeout below could just as well come from signing in.
+	if err := c.signIn(ctx); err != nil {
+		return "", err
+	}
+	_, err = c.do(ctx, http.MethodPost, path+"/snapshots/"+url.PathEscape(snapshotID)+"/rollback", struct{}{}, nil)
+	switch {
+	case errors.Is(err, errContaboNotFound):
+		return "", ErrSnapshotNotFound
+	case err != nil && !timedOut(ctx, err):
+		return "", err
+	}
+	return "rollback " + ref + " " + strconv.FormatInt(time.Now().Unix(), 10), nil
+}
+
+func (c *contabo) PowerOn(ctx context.Context, ref string) (bool, error) {
+	path, err := instancePath(ref)
+	if err != nil {
+		return false, err
+	}
+	instance, err := c.instance(ctx, path)
+	if err != nil || instance.Status == "running" {
+		return err == nil, err
+	}
+	_, err = c.do(ctx, http.MethodPost, path+"/actions/start", nil, nil)
+	return false, instanceError(err)
+}
+
 func (c *contabo) TaskDone(ctx context.Context, task string) (bool, error, error) {
 	parts := strings.SplitN(task, " ", 3)
 	if len(parts) != 3 {
 		return false, nil, fmt.Errorf("unexpected Contabo task %q", task)
+	}
+	if parts[0] == "rollback" {
+		started, err := strconv.ParseInt(parts[2], 10, 64)
+		return err == nil && time.Since(time.Unix(started, 0)) >= contaboRollbackTime, nil, err
 	}
 	exists, err := c.HasSnapshot(ctx, parts[1], parts[2])
 	return err == nil && exists == (parts[0] == "create"), nil, err

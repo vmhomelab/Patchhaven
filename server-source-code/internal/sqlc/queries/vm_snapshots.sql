@@ -103,3 +103,36 @@ WHERE s.hypervisor_id IS NOT NULL AND s.delete_after IS NOT NULL
   AND (r.id IS NULL OR r.status NOT IN ('queued', 'running'))
   AND (s.status IN ('creating', 'deleting') OR s.delete_after <= sqlc.arg('now'))
 ORDER BY s.hypervisor_id, (s.status = 'deleting') DESC, s.delete_after, s.id;
+
+-- name: InsertVMRollback :one
+INSERT INTO vm_rollbacks (id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, requested_by, created_at, status_since)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.arg('now'), sqlc.arg('now'))
+RETURNING *;
+
+-- name: GetVMRollback :one
+SELECT * FROM vm_rollbacks WHERE id = $1;
+
+-- name: ListActiveVMRollbacks :many
+SELECT * FROM vm_rollbacks WHERE completed_at IS NULL ORDER BY created_at, id;
+
+-- name: HasActiveVMRollback :one
+SELECT EXISTS (SELECT 1 FROM vm_rollbacks WHERE host_id = $1 AND completed_at IS NULL);
+
+-- name: GetLatestVMRollback :one
+-- The last rollback of a host, unless it ended before the given time.
+SELECT * FROM vm_rollbacks
+WHERE host_id = $1 AND (completed_at IS NULL OR completed_at > sqlc.arg('ended_after'))
+ORDER BY created_at DESC, id
+LIMIT 1;
+
+-- name: UpdateVMRollback :execrows
+-- Changes nothing when another worker was faster.
+UPDATE vm_rollbacks
+SET status = $2, task_ref = $3, message = $4, status_since = $5, completed_at = $6
+WHERE id = $1 AND status = sqlc.arg('old_status') AND task_ref = sqlc.arg('old_task_ref') AND completed_at IS NULL;
+
+-- name: FailPatchRunsOfHost :exec
+-- Ends the patch runs of a host that was returned to an earlier state.
+UPDATE patch_runs
+SET status = 'failed', error_message = sqlc.arg('error_message')::text, completed_at = NOW(), updated_at = NOW()
+WHERE host_id = $1 AND status IN ('queued', 'pending_validation', 'running');

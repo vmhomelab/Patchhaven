@@ -88,7 +88,7 @@ func NewServer(opts asynq.RedisClientOpt, registry *agentregistry.Registry, db *
 			QueueScheduledReports:            1,
 			QueuePatchSchedules:              2,
 			QueueContainerAutoUpdates:        2,
-			QueueVMSnapshots:                 1,
+			QueueVMSnapshots:                 2,
 		},
 	})
 
@@ -161,6 +161,7 @@ func Mux(opts MuxOpts) *asynq.ServeMux {
 	snapshots := vmsnapshot.New(opts.Enc, log)
 	mux.Handle(TypeRunPatch, wrap(TypeRunPatch, NewRunPatchHandler(registry, patchRunsStore, opts.PoolCache, opts.QueueClient, log, &hostctx.DBResolver{Default: db}, snapshots, opts.Emit)))
 	mux.Handle(TypeVMSnapshots, wrap(TypeVMSnapshots, NewVMSnapshotsHandler(db, opts.PoolCache, snapshots, log)))
+	mux.Handle(TypeVMRollback, wrap(TypeVMRollback, NewVMRollbackHandler(db, opts.PoolCache, opts.QueueClient, snapshots, log)))
 	mux.Handle(TypePatchSchedules, wrap(TypePatchSchedules, NewPatchSchedulesHandler(registry, db, opts.PoolCache, opts.QueueClient, opts.ResolveTimezone, log)))
 	mux.Handle(TypeContainerAutoUpdates, wrap(TypeContainerAutoUpdates, NewContainerAutoUpdatesHandler(registry, db, opts.PoolCache, opts.ResolveTimezone, log)))
 	return mux

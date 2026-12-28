@@ -137,6 +137,23 @@ func (q *Queries) ExpireVMSnapshot(ctx context.Context, id string) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const failPatchRunsOfHost = `-- name: FailPatchRunsOfHost :exec
+UPDATE patch_runs
+SET status = 'failed', error_message = $2::text, completed_at = NOW(), updated_at = NOW()
+WHERE host_id = $1 AND status IN ('queued', 'pending_validation', 'running')
+`
+
+type FailPatchRunsOfHostParams struct {
+	HostID       string `json:"host_id"`
+	ErrorMessage string `json:"error_message"`
+}
+
+// Ends the patch runs of a host that was returned to an earlier state.
+func (q *Queries) FailPatchRunsOfHost(ctx context.Context, arg FailPatchRunsOfHostParams) error {
+	_, err := q.db.Exec(ctx, failPatchRunsOfHost, arg.HostID, arg.ErrorMessage)
+	return err
+}
+
 const getHostVM = `-- name: GetHostVM :one
 SELECT v.host_id, v.hypervisor_id, v.vm_ref, v.vm_name, v.manual, v.updated_at, h.network_interfaces
 FROM host_vms v JOIN hosts h ON h.id = v.host_id
@@ -189,6 +206,69 @@ func (q *Queries) GetHypervisor(ctx context.Context, id string) (Hypervisor, err
 		&i.UpdatedAt,
 		&i.ClientID,
 		&i.ClientSecret,
+	)
+	return i, err
+}
+
+const getLatestVMRollback = `-- name: GetLatestVMRollback :one
+SELECT id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, status, task_ref, message, requested_by, created_at, status_since, completed_at FROM vm_rollbacks
+WHERE host_id = $1 AND (completed_at IS NULL OR completed_at > $2)
+ORDER BY created_at DESC, id
+LIMIT 1
+`
+
+type GetLatestVMRollbackParams struct {
+	HostID     string           `json:"host_id"`
+	EndedAfter pgtype.Timestamp `json:"ended_after"`
+}
+
+// The last rollback of a host, unless it ended before the given time.
+func (q *Queries) GetLatestVMRollback(ctx context.Context, arg GetLatestVMRollbackParams) (VmRollback, error) {
+	row := q.db.QueryRow(ctx, getLatestVMRollback, arg.HostID, arg.EndedAfter)
+	var i VmRollback
+	err := row.Scan(
+		&i.ID,
+		&i.HostID,
+		&i.HypervisorID,
+		&i.VmRef,
+		&i.VmName,
+		&i.SnapshotRef,
+		&i.SnapshotName,
+		&i.StartVm,
+		&i.Status,
+		&i.TaskRef,
+		&i.Message,
+		&i.RequestedBy,
+		&i.CreatedAt,
+		&i.StatusSince,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const getVMRollback = `-- name: GetVMRollback :one
+SELECT id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, status, task_ref, message, requested_by, created_at, status_since, completed_at FROM vm_rollbacks WHERE id = $1
+`
+
+func (q *Queries) GetVMRollback(ctx context.Context, id string) (VmRollback, error) {
+	row := q.db.QueryRow(ctx, getVMRollback, id)
+	var i VmRollback
+	err := row.Scan(
+		&i.ID,
+		&i.HostID,
+		&i.HypervisorID,
+		&i.VmRef,
+		&i.VmName,
+		&i.SnapshotRef,
+		&i.SnapshotName,
+		&i.StartVm,
+		&i.Status,
+		&i.TaskRef,
+		&i.Message,
+		&i.RequestedBy,
+		&i.CreatedAt,
+		&i.StatusSince,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -249,6 +329,70 @@ func (q *Queries) GetVMSnapshotByRun(ctx context.Context, patchRunID string) (Vm
 	return i, err
 }
 
+const hasActiveVMRollback = `-- name: HasActiveVMRollback :one
+SELECT EXISTS (SELECT 1 FROM vm_rollbacks WHERE host_id = $1 AND completed_at IS NULL)
+`
+
+func (q *Queries) HasActiveVMRollback(ctx context.Context, hostID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveVMRollback, hostID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertVMRollback = `-- name: InsertVMRollback :one
+INSERT INTO vm_rollbacks (id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, requested_by, created_at, status_since)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+RETURNING id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, status, task_ref, message, requested_by, created_at, status_since, completed_at
+`
+
+type InsertVMRollbackParams struct {
+	ID           string           `json:"id"`
+	HostID       string           `json:"host_id"`
+	HypervisorID string           `json:"hypervisor_id"`
+	VmRef        string           `json:"vm_ref"`
+	VmName       string           `json:"vm_name"`
+	SnapshotRef  string           `json:"snapshot_ref"`
+	SnapshotName string           `json:"snapshot_name"`
+	StartVm      bool             `json:"start_vm"`
+	RequestedBy  *string          `json:"requested_by"`
+	Now          pgtype.Timestamp `json:"now"`
+}
+
+func (q *Queries) InsertVMRollback(ctx context.Context, arg InsertVMRollbackParams) (VmRollback, error) {
+	row := q.db.QueryRow(ctx, insertVMRollback,
+		arg.ID,
+		arg.HostID,
+		arg.HypervisorID,
+		arg.VmRef,
+		arg.VmName,
+		arg.SnapshotRef,
+		arg.SnapshotName,
+		arg.StartVm,
+		arg.RequestedBy,
+		arg.Now,
+	)
+	var i VmRollback
+	err := row.Scan(
+		&i.ID,
+		&i.HostID,
+		&i.HypervisorID,
+		&i.VmRef,
+		&i.VmName,
+		&i.SnapshotRef,
+		&i.SnapshotName,
+		&i.StartVm,
+		&i.Status,
+		&i.TaskRef,
+		&i.Message,
+		&i.RequestedBy,
+		&i.CreatedAt,
+		&i.StatusSince,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
 const insertVMSnapshot = `-- name: InsertVMSnapshot :one
 INSERT INTO vm_snapshots (id, patch_run_id, host_id, host_name, hypervisor_id, vm_ref, vm_name, name, status, error_message, delete_after)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -303,6 +447,46 @@ func (q *Queries) InsertVMSnapshot(ctx context.Context, arg InsertVMSnapshotPara
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listActiveVMRollbacks = `-- name: ListActiveVMRollbacks :many
+SELECT id, host_id, hypervisor_id, vm_ref, vm_name, snapshot_ref, snapshot_name, start_vm, status, task_ref, message, requested_by, created_at, status_since, completed_at FROM vm_rollbacks WHERE completed_at IS NULL ORDER BY created_at, id
+`
+
+func (q *Queries) ListActiveVMRollbacks(ctx context.Context) ([]VmRollback, error) {
+	rows, err := q.db.Query(ctx, listActiveVMRollbacks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VmRollback
+	for rows.Next() {
+		var i VmRollback
+		if err := rows.Scan(
+			&i.ID,
+			&i.HostID,
+			&i.HypervisorID,
+			&i.VmRef,
+			&i.VmName,
+			&i.SnapshotRef,
+			&i.SnapshotName,
+			&i.StartVm,
+			&i.Status,
+			&i.TaskRef,
+			&i.Message,
+			&i.RequestedBy,
+			&i.CreatedAt,
+			&i.StatusSince,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExistingVMSnapshots = `-- name: ListExistingVMSnapshots :many
@@ -671,6 +855,41 @@ func (q *Queries) UpdateHypervisor(ctx context.Context, arg UpdateHypervisorPara
 		&i.ClientSecret,
 	)
 	return i, err
+}
+
+const updateVMRollback = `-- name: UpdateVMRollback :execrows
+UPDATE vm_rollbacks
+SET status = $2, task_ref = $3, message = $4, status_since = $5, completed_at = $6
+WHERE id = $1 AND status = $7 AND task_ref = $8 AND completed_at IS NULL
+`
+
+type UpdateVMRollbackParams struct {
+	ID          string           `json:"id"`
+	Status      string           `json:"status"`
+	TaskRef     string           `json:"task_ref"`
+	Message     *string          `json:"message"`
+	StatusSince pgtype.Timestamp `json:"status_since"`
+	CompletedAt pgtype.Timestamp `json:"completed_at"`
+	OldStatus   string           `json:"old_status"`
+	OldTaskRef  string           `json:"old_task_ref"`
+}
+
+// Changes nothing when another worker was faster.
+func (q *Queries) UpdateVMRollback(ctx context.Context, arg UpdateVMRollbackParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateVMRollback,
+		arg.ID,
+		arg.Status,
+		arg.TaskRef,
+		arg.Message,
+		arg.StatusSince,
+		arg.CompletedAt,
+		arg.OldStatus,
+		arg.OldTaskRef,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateVMSnapshot = `-- name: UpdateVMSnapshot :exec

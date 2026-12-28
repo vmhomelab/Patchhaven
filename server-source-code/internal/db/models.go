@@ -996,6 +996,24 @@ type UserTrustedDevice struct {
 	IsRevoked  bool             `json:"is_revoked"`
 }
 
+type VmRollback struct {
+	ID           string           `json:"id"`
+	HostID       string           `json:"host_id"`
+	HypervisorID string           `json:"hypervisor_id"`
+	VmRef        string           `json:"vm_ref"`
+	VmName       string           `json:"vm_name"`
+	SnapshotRef  string           `json:"snapshot_ref"`
+	SnapshotName string           `json:"snapshot_name"`
+	StartVm      bool             `json:"start_vm"`
+	Status       string           `json:"status"`
+	TaskRef      string           `json:"task_ref"`
+	Message      *string          `json:"message"`
+	RequestedBy  *string          `json:"requested_by"`
+	CreatedAt    pgtype.Timestamp `json:"created_at"`
+	StatusSince  pgtype.Timestamp `json:"status_since"`
+	CompletedAt  pgtype.Timestamp `json:"completed_at"`
+}
+
 type VmSnapshot struct {
 	ID            string           `json:"id"`
 	PatchRunID    *string          `json:"patch_run_id"`

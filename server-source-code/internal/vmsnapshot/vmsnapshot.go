@@ -277,8 +277,9 @@ type HostSnapshots struct {
 	// VM is nil when the host is not assigned to one.
 	VM *db.GetHostVMRow
 	// Hypervisor is the name of the connection to the server the VM runs on.
-	Hypervisor string
-	Snapshots  []HostSnapshot
+	Hypervisor     string
+	HypervisorKind string
+	Snapshots      []HostSnapshot
 	// Problem says why the server could not be asked.
 	Problem string
 }
@@ -305,7 +306,7 @@ func (s *Service) ForHost(ctx context.Context, d *database.DB, hostID string) (H
 			return out, ctx.Err()
 		}
 		if !errors.Is(err, errNoVM) {
-			out.VM, out.Hypervisor = &link, h.Name
+			out.VM, out.Hypervisor, out.HypervisorKind = &link, h.Name, h.Kind
 			if err != nil {
 				out.Problem = *errorText(err)
 			}
@@ -500,8 +501,12 @@ func (s *Service) save(ctx context.Context, d *database.DB, snap db.VmSnapshot) 
 }
 
 // Tend deletes snapshots that have been kept long enough, and finishes those that no run
-// waits for any more.
+// waits for any more. It also carries on with rollbacks.
 func (s *Service) Tend(ctx context.Context, d *database.DB) error {
+	return errors.Join(s.tendRollbacks(ctx, d), s.tendSnapshots(ctx, d))
+}
+
+func (s *Service) tendSnapshots(ctx context.Context, d *database.DB) error {
 	snaps, err := d.Queries.ListVMSnapshotsToTend(ctx, pgtime.From(s.now()))
 	if err != nil {
 		return err

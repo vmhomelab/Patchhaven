@@ -167,7 +167,7 @@ func (v *vsphere) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, er
 	}
 	snapshots := make([]Snapshot, len(list))
 	for i, s := range list {
-		snapshots[i] = Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description), CreatedAt: s.CreateTime}
+		snapshots[i] = Snapshot{ID: s.Snapshot.Value, Name: s.Name, Description: strings.TrimSpace(s.Description), CreatedAt: s.CreateTime}
 	}
 	return snapshots, nil
 }
@@ -191,6 +191,36 @@ func (v *vsphere) StartDelete(ctx context.Context, ref, name string) (string, er
 		return "", vsphereError(err)
 	}
 	return res.Returnval.Value, nil
+}
+
+func (v *vsphere) StartRollback(ctx context.Context, ref, snapshotID string, start bool) (string, error) {
+	// The reference alone could also belong to another VM.
+	list, err := v.snapshots(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(list, func(s types.VirtualMachineSnapshotTree) bool { return s.Snapshot.Value == snapshotID })
+	if i < 0 {
+		return "", ErrSnapshotNotFound
+	}
+	// With its memory a snapshot also brings back that the VM was running.
+	res, err := methods.RevertToSnapshot_Task(ctx, v.client, &types.RevertToSnapshot_Task{This: list[i].Snapshot, SuppressPowerOn: types.NewBool(!start)})
+	if err != nil {
+		return "", vsphereError(err)
+	}
+	return res.Returnval.Value, nil
+}
+
+func (v *vsphere) PowerOn(ctx context.Context, ref string) (bool, error) {
+	var m mo.VirtualMachine
+	if err := property.DefaultCollector(v.client).RetrieveOne(ctx, v.ref(ref), []string{"runtime.powerState"}, &m); err != nil {
+		return false, vsphereError(err)
+	}
+	if m.Runtime.PowerState == types.VirtualMachinePowerStatePoweredOn {
+		return true, nil
+	}
+	_, err := object.NewVirtualMachine(v.client, v.ref(ref)).PowerOn(ctx)
+	return false, vsphereError(err)
 }
 
 func (v *vsphere) TaskDone(ctx context.Context, task string) (bool, error, error) {

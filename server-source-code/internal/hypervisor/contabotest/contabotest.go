@@ -35,6 +35,9 @@ type Instance struct {
 	DisplayName string
 	MAC         string
 	Snapshots   []Snapshot
+	Off         bool
+	// RolledBackTo is the ID of the snapshot the VPS was last returned to.
+	RolledBackTo string
 }
 
 // Snapshot is a snapshot of a VPS.
@@ -139,6 +142,23 @@ func (s *Server) Handler() http.Handler {
 		s.carryOut(func() { i.Snapshots = slices.DeleteFunc(i.Snapshots, named) })
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("POST "+one+"/snapshots/{snapshot}/rollback", s.instance(func(w http.ResponseWriter, r *http.Request, i *Instance) {
+		at := slices.IndexFunc(i.Snapshots, func(snap Snapshot) bool { return snap.ID == r.PathValue("snapshot") })
+		if at < 0 {
+			fail(w, http.StatusNotFound, "Snapshot not found")
+			return
+		}
+		if json.NewDecoder(r.Body).Decode(&struct{}{}) != nil {
+			fail(w, http.StatusBadRequest, "Unexpected end of JSON input")
+			return
+		}
+		i.Snapshots, i.RolledBackTo, i.Off = i.Snapshots[:at+1], i.Snapshots[at].ID, true
+		answer(w, http.StatusOK, map[string]any{"data": []any{}})
+	}))
+	mux.HandleFunc("POST "+one+"/actions/start", s.instance(func(w http.ResponseWriter, _ *http.Request, i *Instance) {
+		i.Off = false
+		answer(w, http.StatusCreated, map[string]any{"data": []any{}})
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Mu.Lock()
 		defer s.Mu.Unlock()
@@ -190,7 +210,11 @@ func (s *Server) instance(next func(http.ResponseWriter, *http.Request, *Instanc
 }
 
 func (i *Instance) json() map[string]any {
-	return map[string]any{"instanceId": i.ID, "name": fmt.Sprintf("vmi%d", i.ID), "displayName": i.DisplayName, "macAddress": i.MAC}
+	status := "running"
+	if i.Off {
+		status = "stopped"
+	}
+	return map[string]any{"status": status, "instanceId": i.ID, "name": fmt.Sprintf("vmi%d", i.ID), "displayName": i.DisplayName, "macAddress": i.MAC}
 }
 
 func answer(w http.ResponseWriter, status int, body any) {

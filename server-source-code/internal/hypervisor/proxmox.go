@@ -220,13 +220,50 @@ func (p *proxmox) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, er
 		if s.Name == "current" {
 			continue
 		}
-		snapshot := Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description)}
+		snapshot := Snapshot{ID: s.Name, Name: s.Name, Description: strings.TrimSpace(s.Description)}
 		if s.SnapTime > 0 {
 			snapshot.CreatedAt = time.Unix(s.SnapTime, 0)
 		}
 		snapshots = append(snapshots, snapshot)
 	}
 	return snapshots, nil
+}
+
+func (p *proxmox) StartRollback(ctx context.Context, ref, snapshotID string, start bool) (string, error) {
+	g, err := p.guest(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	path := g.path() + "/snapshot/" + url.PathEscape(snapshotID) + "/rollback"
+	form := url.Values{}
+	if start {
+		form.Set("start", "1")
+	}
+	var task string
+	err = p.do(ctx, http.MethodPost, path, form, &task)
+	if start && err != nil && strings.Contains(err.Error(), "start: property is not defined in schema") {
+		// Proxmox VE before 7.3 only rolls back.
+		err = p.do(ctx, http.MethodPost, path, url.Values{}, &task)
+	}
+	return task, err
+}
+
+func (p *proxmox) PowerOn(ctx context.Context, ref string) (bool, error) {
+	g, err := p.guest(ctx, ref)
+	if err != nil {
+		return false, err
+	}
+	// The list of guests is some seconds old.
+	var current struct {
+		Status string `json:"status"`
+	}
+	if err := p.do(ctx, http.MethodGet, g.path()+"/status/current", nil, &current); err != nil {
+		return false, err
+	}
+	if current.Status == "running" {
+		return true, nil
+	}
+	return false, p.do(ctx, http.MethodPost, g.path()+"/status/start", url.Values{}, nil)
 }
 
 func (p *proxmox) TaskDone(ctx context.Context, task string) (bool, error, error) {

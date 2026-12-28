@@ -22,7 +22,7 @@ export const KINDS = {
 		username: "User name",
 		usernameExample: "patchmon@vsphere.local",
 		secret: "Password",
-		hint: "The account needs to see the VMs and the privileges to create and remove snapshots. Enter the vCenter, or a single ESXi host. The free ESXi license does not allow snapshots through the API.",
+		hint: "The account needs to see the VMs and the privileges to create and remove snapshots. To roll back, it also needs those to revert to a snapshot and to power on. Enter the vCenter, or a single ESXi host. The free ESXi license does not allow snapshots through the API.",
 	},
 	contabo: {
 		label: "Contabo",

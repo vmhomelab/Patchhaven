@@ -69,6 +69,38 @@ func createAndDelete(t *testing.T, c Client, ref string) {
 	}
 }
 
+// rollBack returns a VM to a snapshot and starts it.
+func rollBack(t *testing.T, c Client, ref string) {
+	t.Helper()
+	task, err := c.StartSnapshot(t.Context(), ref, "back", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForTask(t, c, task)
+	list, err := c.ListSnapshots(t.Context(), ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := list[slices.IndexFunc(list, func(s Snapshot) bool { return s.Name == "back" })].ID
+	for _, start := range []bool{true, false} {
+		if task, err = c.StartRollback(t.Context(), ref, id, start); err != nil {
+			t.Fatal(err)
+		}
+		waitForTask(t, c, task)
+	}
+	for range 100 {
+		running, err := c.PowerOn(t.Context(), ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if running {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the VM never started")
+}
+
 func TestProxmox(t *testing.T) {
 	srv := proxmoxtest.New(t, proxmoxGuests())
 	cfg := Config{Kind: KindProxmox, URL: srv.URL, Username: proxmoxtest.TokenID, Secret: proxmoxtest.Secret, Fingerprint: srv.Fingerprint()}
@@ -87,6 +119,12 @@ func TestProxmox(t *testing.T) {
 	}
 	createAndDelete(t, c, "100")
 	createAndDelete(t, c, "101")
+	rollBack(t, c, "100")
+	srv.Old = true
+	rollBack(t, c, "101")
+	if want := []string{"100 back", "100 back", "101 back", "101 back"}; !slices.Equal(srv.Rollbacks, want) {
+		t.Errorf("rollbacks = %v", srv.Rollbacks)
+	}
 
 	if _, err := c.VM(t.Context(), "555"); !errors.Is(err, ErrVMNotFound) {
 		t.Errorf("missing VM: %v", err)
@@ -162,6 +200,11 @@ func TestVSphere(t *testing.T) {
 		t.Fatalf("vm = %+v, %v", vm, err)
 	}
 	createAndDelete(t, c, vm.Ref)
+	rollBack(t, c, vm.Ref)
+	theirs, _ := c.ListSnapshots(t.Context(), vm.Ref)
+	if _, err := c.StartRollback(t.Context(), vms[1].Ref, theirs[0].ID, true); !errors.Is(err, ErrSnapshotNotFound) {
+		t.Errorf("snapshot of another VM: %v", err)
+	}
 	if _, err := c.VM(t.Context(), "vm-999999"); !errors.Is(err, ErrVMNotFound) {
 		t.Errorf("missing VM: %v", err)
 	}
