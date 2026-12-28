@@ -717,12 +717,15 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/host-vms/{hostId}", vmSnapshotsHandler.ResetHostVM)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/snapshots", vmSnapshotsHandler.ListSnapshots)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/snapshots/{id}", vmSnapshotsHandler.DeleteSnapshot)
-			// The console of the VM a host runs in, over the same connections.
+			// The console of the VM a host runs in, over the same connections or a VNC server.
 			r.With(
 				middleware.RequirePermission("can_use_remote_access", permissionsStore),
 				hostctx.RequireModule("patching"),
 				middleware.RateLimitPerUser(redisResolver, "vm-console", vmConsoleRateLimit, time.Minute),
 			).Post("/patching/host-vms/{hostId}/console", vmConsoleHandler.Open)
+			r.With(middleware.RequirePermission("can_use_remote_access", permissionsStore), hostctx.RequireModule("patching")).Get("/hosts/{hostId}/vnc", vmConsoleHandler.GetVNC)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Put("/hosts/{hostId}/vnc", vmConsoleHandler.SetVNC)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Delete("/hosts/{hostId}/vnc", vmConsoleHandler.DeleteVNC)
 			// Windows Update metadata for a host (UI-facing). Part of the patching feature set.
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/windows-updates/{hostId}", windowsUpdatesHandler.ListForHost)
 

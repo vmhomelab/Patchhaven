@@ -710,7 +710,7 @@ The tab strip is context-aware. Some tabs only appear under certain conditions:
 | **Patching** | Yes | Gated by the `patching` module; shows a tier badge if your plan doesn't have it. |
 | **Snapshots** | Conditional | The [snapshots](#vm-snapshots) of the VM this host runs in. Shown once a connection to Proxmox VE, vSphere or Contabo is set up. |
 | **Compliance** | Conditional | Only when the host has reported the compliance integration. Gated by the `compliance` module. |
-| **Console** | Conditional | The [screen of the VM](#vm-console) this host runs in. Shown to users with `can_use_remote_access` once a connection to Proxmox VE or vSphere is set up. |
+| **Console** | Conditional | The [screen of the VM](#vm-console) this host runs in. Shown to users with `can_use_remote_access`. |
 | **Terminal** | Yes | Browser-based SSH. Windows hosts need OpenSSH Server enabled. Gated by the `ssh_terminal` module. |
 | **RDP** | Windows hosts only | Browser-based RDP via Guacamole. Gated by the `rdp` module. |
 | **Remote Actions** | All hosts | Reboot. On Windows also PowerShell and uninstalling Windows updates. Shown to roles that may do at least one of them. |
@@ -2355,7 +2355,7 @@ The **Snapshots** tab on the page of a host lists all snapshots its VM has at th
 
 ### Console of a VM
 
-The **Console** tab on the page of a host shows the screen of the VM the host runs in, with keyboard and mouse. The picture comes from Proxmox VE or vSphere over VNC, so it also works while the VM boots, or when its network, SSH or the agent does not work. LXC containers on Proxmox VE show their text console.
+The **Console** tab on the page of a host shows the screen of the VM the host runs in, with keyboard and mouse. The picture comes from Proxmox VE or vSphere over VNC, or from a [VNC server you enter](#vnc-server). With Proxmox VE and vSphere it also works while the VM boots, or when its network, SSH or the agent does not work. LXC containers on Proxmox VE show their text console.
 
 It uses the connections and the assignment of hosts to VMs from [Snapshots Before Patching](#vm-snapshots), steps 1 to 3. Two more things are needed:
 
@@ -2366,14 +2366,26 @@ The browser only connects to Patchhaven, which passes the picture on. On vSphere
 
 - Whoever connects sees what is on the screen, including a session that someone has left open. Log out in the VM before you disconnect.
 - Each attempt to open a console is recorded in the audit log as `vm_console_opened`.
-- **Contabo offers no console through its API.** Open it with a VNC program. The address and the password are in the Customer Control Panel under **VNC Control**.
+- **Contabo offers no console through its API.** Enter its [VNC server](#vnc-server) instead.
 
 | Message | What to do |
 |---|---|
 | `Permission check failed (/vms/…, VM.Console)` | Add the privilege `VM.Console`, see above |
 | `No VM was found for this host` | Assign the VM under **Patching → Snapshots** |
 | `The VM is switched off` | Start the VM on the server |
+| `The VNC server refused the saved password` | Enter it again under **VNC settings**. VNC only uses the first 8 characters |
+| `The VNC server wants another sign-in than a password` | Remove the settings and save the address without a password. Patchhaven then asks for the user name and password |
 | `The ESXi server … cannot be reached for the console` | Allow connections from the Patchhaven server to this ESXi host on port 443 |
+
+<a id="vnc-server"></a>
+
+#### VNC server with an address and a password
+
+For a VPS at Contabo, or any other host with a VNC server, open **Console → VNC settings** on the page of the host (needs `can_manage_hosts`) and enter the address, such as `203.0.113.5:5900`. At Contabo, address and password are in the Customer Control Panel under **VNC Control**. An address entered here is used instead of Proxmox VE or vSphere.
+
+- **With a password**, Patchhaven saves it encrypted and signs in by itself. The password never reaches the browser, but everyone with `can_use_remote_access` can then open the console.
+- **Without a password**, Patchhaven asks each time and saves nothing. This is also the way for servers that want a user name and a password.
+- The Patchhaven server must reach the address. **VNC itself is usually not encrypted** between the Patchhaven server and the VNC server, so what you type can be read on the way. Use a password that you use nowhere else.
 
 ---
 

@@ -45,16 +45,11 @@ describe("getRemoteAccessTabs", () => {
 		).toBe(true);
 	});
 
-	it("shows the console once there is a connection that offers one", () => {
-		const shown = (canUseRemoteAccess, ...kinds) =>
-			getRemoteAccessTabs({
-				canUseRemoteAccess,
-				hypervisors: kinds.map((kind) => ({ kind })),
-			}).console;
-		expect(shown(true)).toBe(false);
-		expect(shown(true, "contabo")).toBe(false);
-		expect(shown(true, "contabo", "proxmox")).toBe(true);
-		expect(shown(true, "vsphere")).toBe(true);
-		expect(shown(false, "proxmox")).toBe(false);
+	it("shows the console to users who may use remote access", () => {
+		const shown = (canUseRemoteAccess, hasConsole) =>
+			getRemoteAccessTabs({ canUseRemoteAccess, hasConsole }).console;
+		expect(shown(true, true)).toBe(true);
+		expect(shown(true, false)).toBe(false);
+		expect(shown(false, true)).toBe(false);
 	});
 });

@@ -481,6 +481,13 @@ type HostVm struct {
 	UpdatedAt    pgtype.Timestamp `json:"updated_at"`
 }
 
+type HostVnc struct {
+	HostID    string           `json:"host_id"`
+	Address   string           `json:"address"`
+	Password  string           `json:"password"`
+	UpdatedAt pgtype.Timestamp `json:"updated_at"`
+}
+
 type Hypervisor struct {
 	ID              string           `json:"id"`
 	Name            string           `json:"name"`

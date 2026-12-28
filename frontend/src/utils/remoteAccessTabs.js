@@ -3,12 +3,9 @@ export const getRemoteAccessTabs = ({
 	canUseRemoteAccess,
 	canUseRemoteActions,
 	canReboot,
-	hypervisors = [],
+	hasConsole,
 }) => ({
-	// Contabo has no API for it.
-	console:
-		Boolean(canUseRemoteAccess) &&
-		hypervisors.some(({ kind }) => kind !== "contabo"),
+	console: Boolean(canUseRemoteAccess && hasConsole),
 	terminal: canUseRemoteAccess,
 	rdp: isWindowsHost && canUseRemoteAccess,
 	actions: isWindowsHost ? Boolean(canUseRemoteActions) : Boolean(canReboot),

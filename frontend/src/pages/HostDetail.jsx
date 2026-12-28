@@ -357,14 +357,13 @@ const HostDetail = () => {
 	}, [host]);
 
 	const isWindowsHost = hostIsWindows(host);
-	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
 	const remoteAccessTabs = getRemoteAccessTabs({
 		isWindowsHost,
 		canUseRemoteAccess: canUseRemoteAccess(),
 		canUseRemoteActions:
 			canManageHosts() || canManagePatching() || canRunScripts(),
 		canReboot: canManageHosts(),
-		hypervisors,
+		hasConsole: hasModule("patching"),
 	});
 	const isFreeBSDHost = hostIsFreeBSD(host);
 	const showSELinux = showsSELinuxStatus(host);
@@ -935,6 +934,7 @@ const HostDetail = () => {
 	})();
 
 	const diskThreshold = useDiskThreshold();
+	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
 	const showSnapshots = hasModule("patching") && hypervisors.length > 0;
 
 	// update_interval drives the Reporting pill threshold (×1 = green→amber,
@@ -3997,7 +3997,11 @@ const HostDetail = () => {
 						{/* Stays mounted like the terminal, so that another tab does not end it. */}
 						{host && remoteAccessTabs.console && (
 							<div className={activeTab === "console" ? "" : "hidden"}>
-								<VmConsole key={hostId} hostId={hostId} />
+								<VmConsole
+									key={hostId}
+									hostId={hostId}
+									canManage={canManageHosts()}
+								/>
 							</div>
 						)}
 

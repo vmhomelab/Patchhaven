@@ -222,6 +222,7 @@ type Querier interface {
 	DeleteHostRepositoriesByHostID(ctx context.Context, hostID string) error
 	DeleteHostServiceIssuesExcept(ctx context.Context, arg DeleteHostServiceIssuesExceptParams) (int64, error)
 	DeleteHostVM(ctx context.Context, hostID string) (int64, error)
+	DeleteHostVNC(ctx context.Context, hostID string) (int64, error)
 	DeleteHostsByIDs(ctx context.Context, dollar_1 []string) error
 	DeleteHypervisor(ctx context.Context, id string) (int64, error)
 	DeleteImageByID(ctx context.Context, id string) error
@@ -403,6 +404,7 @@ type Querier interface {
 	GetHostRepositoriesForRepo(ctx context.Context, repositoryID string) ([]GetHostRepositoriesForRepoRow, error)
 	GetHostRepositoryCountByHostIDs(ctx context.Context, dollar_1 []string) ([]GetHostRepositoryCountByHostIDsRow, error)
 	GetHostVM(ctx context.Context, hostID string) (GetHostVMRow, error)
+	GetHostVNC(ctx context.Context, hostID string) (HostVnc, error)
 	// Windows Update (WUA) specific queries
 	// These operate on host_packages rows where category='Windows Update' and wua_guid IS NOT NULL
 	// Returns all Windows Update entries for a host, most recently checked first.
@@ -693,6 +695,7 @@ type Querier interface {
 	SetHostAwaitingPostPatchReport(ctx context.Context, arg SetHostAwaitingPostPatchReportParams) error
 	SetHostPatchRebootPending(ctx context.Context, arg SetHostPatchRebootPendingParams) error
 	SetHostVM(ctx context.Context, arg SetHostVMParams) error
+	SetHostVNC(ctx context.Context, arg SetHostVNCParams) error
 	SetHypervisorChecked(ctx context.Context, arg SetHypervisorCheckedParams) error
 	// Never replaces a VM that a user has chosen.
 	SetMatchedHostVM(ctx context.Context, arg SetMatchedHostVMParams) error

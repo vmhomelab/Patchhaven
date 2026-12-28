@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/PatchMon/PatchMon/server-source-code/internal/vnc"
 	"github.com/gorilla/websocket"
 	"github.com/vmware/govmomi/object"
 	"github.com/vmware/govmomi/vim25/types"
@@ -31,14 +33,14 @@ const (
 
 var (
 	// ErrNoConsole means that the provider offers no console through its API.
-	ErrNoConsole = errors.New("Contabo offers no access to the console through its API. Open it with a VNC program. Address and password are in the Customer Control Panel under VNC Control") //nolint:staticcheck // a name
+	ErrNoConsole = errors.New("Contabo offers no access to the console through its API. Enter the VNC address under VNC settings. You find it in the Customer Control Panel under VNC Control") //nolint:staticcheck // a name
 	// ErrVMOff means that the VM is not running, so there is no screen to show.
 	ErrVMOff = errors.New("the VM is switched off")
 )
 
-// Console is the open screen of a VM. Conn carries the VNC protocol (RFB) in binary messages.
+// Console is the open screen of a VM. Conn carries the VNC protocol (RFB).
 type Console struct {
-	Conn *websocket.Conn
+	Conn io.ReadWriteCloser
 	// Password is what the VNC server asks for. It is only valid for this connection, and
 	// empty when none is needed.
 	Password string
@@ -93,7 +95,7 @@ func (p *proxmox) OpenConsole(ctx context.Context, ref string) (*Console, error)
 	if err != nil {
 		return nil, err
 	}
-	return &Console{Conn: conn, Password: proxy.Password}, nil
+	return &Console{Conn: vnc.OverWebSocket(conn), Password: proxy.Password}, nil
 }
 
 // OpenConsole needs the privilege "Console interaction". The screen comes from the ESXi server
@@ -128,7 +130,7 @@ func (v *vsphere) OpenConsole(ctx context.Context, ref string) (*Console, error)
 	if err != nil {
 		return nil, fmt.Errorf("the ESXi server %s cannot be reached for the console: %w", host, err)
 	}
-	return &Console{Conn: conn}, nil
+	return &Console{Conn: vnc.OverWebSocket(conn)}, nil
 }
 
 // ticketTLS accepts only the certificate that the ticket names. It returns nil without one.

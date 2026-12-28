@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,11 +24,12 @@ import (
 func echoes(t *testing.T, console *Console) {
 	t.Helper()
 	defer func() { _ = console.Conn.Close() }()
-	if err := console.Conn.WriteMessage(websocket.BinaryMessage, []byte("RFB")); err != nil {
+	if _, err := console.Conn.Write([]byte("RFB")); err != nil {
 		t.Fatal(err)
 	}
-	if kind, b, err := console.Conn.ReadMessage(); err != nil || kind != websocket.BinaryMessage || string(b) != "RFB" {
-		t.Fatalf("message = %d, %q, %v", kind, b, err)
+	b := make([]byte, 3)
+	if _, err := io.ReadFull(console.Conn, b); err != nil || string(b) != "RFB" {
+		t.Fatalf("message = %q, %v", b, err)
 	}
 }
 

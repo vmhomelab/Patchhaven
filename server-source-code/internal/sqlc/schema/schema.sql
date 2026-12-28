@@ -1140,3 +1140,12 @@ CREATE TABLE IF NOT EXISTS host_agent_options (
     options JSONB NOT NULL,
     reported_at TIMESTAMP(3) NOT NULL
 );
+
+-- host_vnc: the VNC server that shows the screen of a host. The password is encrypted, or
+-- empty when users enter it themselves
+CREATE TABLE IF NOT EXISTS host_vnc (
+    host_id TEXT PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,
+    address TEXT NOT NULL, -- host:port
+    password TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

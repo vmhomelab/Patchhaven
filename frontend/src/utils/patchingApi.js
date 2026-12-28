@@ -260,6 +260,15 @@ export const patchingAPI = {
 		api
 			.post(`/patching/host-vms/${encodeURIComponent(hostId)}/console`)
 			.then((res) => res.data),
+	getVnc: (hostId) =>
+		api
+			.get(`/hosts/${encodeURIComponent(hostId)}/vnc`)
+			.then((res) => res.data.vnc),
+	saveVnc: (hostId, data) =>
+		api
+			.put(`/hosts/${encodeURIComponent(hostId)}/vnc`, data)
+			.then((res) => res.data.vnc),
+	deleteVnc: (hostId) => api.delete(`/hosts/${encodeURIComponent(hostId)}/vnc`),
 	getSnapshots: () =>
 		api.get("/patching/snapshots").then((res) => res.data.snapshots),
 	deleteSnapshot: (id) =>

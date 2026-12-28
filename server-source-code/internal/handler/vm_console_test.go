@@ -15,6 +15,58 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func TestHostVNC(t *testing.T) {
+	f, snapshots := newVMSnapshotHandler(t)
+	h := NewVMConsoleHandler(f.d, store.NewAuditLogsStore(f.d), snapshots.enc, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	f.router.Get("/hosts/{hostId}/vnc", h.GetVNC)
+	f.router.Put("/hosts/{hostId}/vnc", h.SetVNC)
+	f.router.Delete("/hosts/{hostId}/vnc", h.DeleteVNC)
+	f.router.Post("/host-vms/{hostId}/console", h.Open)
+	host := f.host("ubuntu")
+	path, open := "/hosts/"+host+"/vnc", "/host-vms/"+host+"/console"
+
+	if out := f.want(http.StatusBadGateway, "POST", open, "boss", nil); !strings.Contains(out["error"].(string), "under VNC settings") {
+		t.Errorf("without any source: %v", out)
+	}
+	server, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = server.Close() }()
+	go func() {
+		for {
+			c, err := server.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("RFB 003.008\n"))
+		}
+	}()
+	address := server.Addr().String()
+	f.want(http.StatusBadRequest, "PUT", path, "boss", map[string]any{"address": "169.254.169.254"})
+	f.want(http.StatusNotFound, "PUT", "/hosts/unknown/vnc", "boss", map[string]any{"address": address})
+	f.want(http.StatusOK, "PUT", path, "boss", map[string]any{"address": address})
+	if out := f.want(http.StatusOK, "POST", open, "boss", nil); out["source"] != address || out["password"] != "" {
+		t.Errorf("session = %v", out)
+	}
+
+	f.want(http.StatusOK, "PUT", path, "boss", map[string]any{"address": address, "password": "secret"})
+	var saved string
+	if err := f.d.RawQueryRow(t.Context(), `SELECT password FROM host_vnc`).Scan(&saved); err != nil || saved == "" || strings.Contains(saved, "secret") {
+		t.Errorf("stored password = %q, %v", saved, err)
+	}
+	f.want(http.StatusBadRequest, "PUT", path, "boss", map[string]any{"address": "203.0.113.5"})
+	f.want(http.StatusOK, "PUT", path, "boss", map[string]any{"address": address})
+	got, _ := f.want(http.StatusOK, "GET", path, "boss", nil)["vnc"].(map[string]any)
+	if got["address"] != address || got["has_password"] != true || got["password"] != nil {
+		t.Errorf("vnc = %v", got)
+	}
+	f.want(http.StatusNoContent, "DELETE", path, "boss", nil)
+	if out := f.want(http.StatusOK, "GET", path, "boss", nil); out["vnc"] != nil {
+		t.Errorf("after deleting: %v", out)
+	}
+}
+
 func TestVMConsole(t *testing.T) {
 	f, snapshots := newVMSnapshotHandler(t)
 	screen, guest := net.Pipe()
@@ -45,7 +97,7 @@ func TestVMConsole(t *testing.T) {
 	}
 	f.want(http.StatusOK, "PUT", "/host-vms/"+host, "boss", map[string]any{"hypervisor_id": created["id"], "ref": "100"})
 	session := f.want(http.StatusOK, "POST", open, "boss", nil)
-	if session["password"] != proxmoxtest.Password || session["vm"].(map[string]any)["name"] != "web" {
+	if session["password"] != proxmoxtest.Password || session["source"] != "web (100)" {
 		t.Errorf("session = %v", session)
 	}
 	ws, err := dial(session["ticket"])
