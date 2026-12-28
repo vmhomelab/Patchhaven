@@ -493,7 +493,7 @@ const Login = () => {
 										className="h-16 mb-4"
 									/>
 									<p className="text-sm text-blue-200 font-medium tracking-wide uppercase">
-										Linux Patch Management
+										Linux &amp; Windows Patch Management
 									</p>
 								</div>
 
@@ -650,7 +650,7 @@ const Login = () => {
 								: "Sign in to Patchhaven"}
 						</h2>
 						<p className="mt-2 text-center text-sm text-secondary-600 dark:text-white">
-							Monitor and manage your Linux package updates
+							Monitor and manage updates on all your hosts
 						</p>
 					</div>
 

@@ -1,7 +1,7 @@
 {
 	"name": "patchmon",
 	"version": "0.0.0",
-	"description": "Linux Patch Management System",
+	"description": "Linux and Windows patch management",
 	"license": "AGPL-3.0",
 	"private": true,
 	"workspaces": [

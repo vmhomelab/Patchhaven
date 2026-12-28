@@ -43,7 +43,7 @@ This is the day-to-day usage guide for Patchhaven administrators and operators w
 
 [Patchhaven](https://github.com/vmhomelab/PatchMon) is an open-source patch management and infrastructure monitoring platform that gives sysadmins and IT teams centralised visibility over patches, packages, compliance, and remote access across their entire server fleet.
 
-It works with standard Linux package managers (**apt**, **yum**, and **dnf**) and requires no inbound ports on your monitored hosts.
+It works with Linux (**apt**, **dnf**, **yum**, **apk**, **pacman**), Windows Update and FreeBSD (**pkg**) and requires no inbound ports on your monitored hosts.
 
 ---
 
@@ -52,7 +52,7 @@ It works with standard Linux package managers (**apt**, **yum**, and **dnf**) an
 Patchhaven uses a lightweight agent model:
 
 1. **Deploy the Server.** Run Patchhaven with Docker on your own hardware.
-2. **Install the Agent.** Add a host in the dashboard and run the one-liner install command on your Linux server.
+2. **Install the Agent.** Add a host in the dashboard and run the install command it shows on that machine.
 3. **Monitor.** The agent sends system and package data outbound to Patchhaven on a schedule. No inbound ports need to be opened on your servers.
 
 > **Network requirements:** Agents only need outbound access on port 443 (HTTPS). If your systems are behind firewalls that inspect SSL/DNS traffic or are air-gapped, adjust your rules accordingly.
