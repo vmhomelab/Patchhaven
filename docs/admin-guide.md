@@ -43,7 +43,7 @@ This is the day-to-day usage guide for Patchhaven administrators and operators w
 
 ## Chapter 1: Welcome to Patchhaven
 
-[Patchhaven](https://github.com/vmhomelab/PatchMon) is an open-source patch management and infrastructure monitoring platform that gives sysadmins and IT teams centralised visibility over patches, packages, compliance, and remote access across their entire server fleet.
+[Patchhaven](https://github.com/vmhomelab/Patchhaven) is an open-source patch management and infrastructure monitoring platform that gives sysadmins and IT teams centralised visibility over patches, packages, compliance, and remote access across their entire server fleet.
 
 It works with Linux (**apt**, **dnf**, **yum**, **apk**, **pacman**), Windows Update and FreeBSD (**pkg**) and requires no inbound ports on your monitored hosts.
 
@@ -94,8 +94,8 @@ Patchhaven uses a lightweight agent model:
 - Installing the Patchhaven Agent
 - Proxmox LXC Auto-Enrollment Guide
 - Patchhaven Environment Variables Reference
-- [Report a Bug](https://github.com/vmhomelab/PatchMon/issues)
-- [GitHub Repository](https://github.com/vmhomelab/PatchMon)
+- [Report a Bug](https://github.com/vmhomelab/Patchhaven/issues)
+- [GitHub Repository](https://github.com/vmhomelab/Patchhaven)
 
 ---
 
@@ -137,11 +137,11 @@ In-browser RDP  ──────────────────▶  guacd
 
 ### Support
 
-- **GitHub Issues:** [Report a bug](https://github.com/vmhomelab/PatchMon/issues)
+- **GitHub Issues:** [Report a bug](https://github.com/vmhomelab/Patchhaven/issues)
 
 ### License
 
-Patchhaven is licensed under [AGPLv3](https://github.com/vmhomelab/PatchMon/blob/main/LICENSE). It is based on [PatchMon](https://github.com/PatchMon/PatchMon) and is not affiliated with it.
+Patchhaven is licensed under [AGPLv3](https://github.com/vmhomelab/Patchhaven/blob/main/LICENSE). It is based on [PatchMon](https://github.com/PatchMon/PatchMon) and is not affiliated with it.
 
 ---
 
@@ -260,7 +260,7 @@ Full OpenID Connect configuration: issuer URL, client ID and secret, redirect UR
 The toggles at the top of the page that control password sign-in:
 
 - **Disable local auth**: once SSO is fully configured, the login page shows only the SSO button and the server refuses password sign-in and self-service signup.
-- **Superadmin password login if SSO is down**: only matters while **Disable local auth** is on. Off by default. When on, superadmins who have two-factor authentication set up can sign in with their Patchhaven password while your identity provider cannot be reached (a network failure, or the provider returning a server error). Nobody else can. Each such sign-in raises a `sso_fallback_login` event. Changing this setting needs the Manage Superusers permission. Anyone who can cut Patchhaven off from your provider and holds a superadmin's password and second factor can get in this way, so only enable it if that risk is acceptable. See [Password Login When the SSO Provider Is Unreachable](https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#sso-provider-unreachable-password-login) in the operator guide.
+- **Superadmin password login if SSO is down**: only matters while **Disable local auth** is on. Off by default. When on, superadmins who have two-factor authentication set up can sign in with their Patchhaven password while your identity provider cannot be reached (a network failure, or the provider returning a server error). Nobody else can. Each such sign-in raises a `sso_fallback_login` event. Changing this setting needs the Manage Superusers permission. Anyone who can cut Patchhaven off from your provider and holds a superadmin's password and second factor can get in this way, so only enable it if that risk is acceptable. See [Password Login When the SSO Provider Is Unreachable](https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#sso-provider-unreachable-password-login) in the operator guide.
 
 For a step-by-step walk-through (Authentik, Keycloak, Entra ID, Okta), see Setting up OIDC SSO.
 

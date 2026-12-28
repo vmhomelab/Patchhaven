@@ -393,7 +393,7 @@ func callOpenRouter(apiKey, model string, messages []Message, opts *callOptions)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("HTTP-Referer", "https://github.com/vmhomelab/PatchMon")
+	req.Header.Set("HTTP-Referer", "https://github.com/vmhomelab/Patchhaven")
 	req.Header.Set("X-Title", "Patchhaven Terminal Assistant")
 
 	resp, err := http.DefaultClient.Do(req)

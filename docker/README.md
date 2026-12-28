@@ -29,7 +29,7 @@ Run the setup script from an empty directory. It will download `docker-compose.y
 
 ```bash
 mkdir patchmon && cd patchmon
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/setup-env.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/setup-env.sh)"
 ```
 
 Once the script finishes, start Patchhaven:
@@ -45,8 +45,8 @@ Access the application at the URL you configured (default: `http://localhost:300
 1. Download the Docker Compose file and environment example:
    ```bash
    mkdir patchmon && cd patchmon
-   curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/docker-compose.yml
-   curl -fsSL -o env.example https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/env.example
+   curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/docker-compose.yml
+   curl -fsSL -o env.example https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/env.example
    ```
 
 2. Create your `.env` file from the example:
@@ -63,7 +63,7 @@ Access the application at the URL you configured (default: `http://localhost:300
    sed -i "s/^AI_ENCRYPTION_KEY=.*/AI_ENCRYPTION_KEY=$(openssl rand -hex 64)/" .env
    ```
 
-4. Edit `.env` and configure the required variables. See `env.example` for the full list and [the operator guide](https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#patchmon-environment-variables-reference) for detailed explanations.
+4. Edit `.env` and configure the required variables. See `env.example` for the full list and [the operator guide](https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#patchmon-environment-variables-reference) for detailed explanations.
 
 5. Start the application:
    ```bash
@@ -111,7 +111,7 @@ When you do this, updating to a new version requires manually updating the image
    ```
 
 > [!TIP]
-> Check the [commits on `main`](https://github.com/vmhomelab/PatchMon/commits/main) for what changed.
+> Check the [commits on `main`](https://github.com/vmhomelab/Patchhaven/commits/main) for what changed.
 
 ## Configuration
 
@@ -119,7 +119,7 @@ All configuration is managed through the `.env` file.
 
 **For the full list of available variables**, see `env.example` in this directory.
 
-**For detailed explanations** of each variable (defaults, usage, and examples), see the [Patchhaven Environment Variables Reference](https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#patchmon-environment-variables-reference).
+**For detailed explanations** of each variable (defaults, usage, and examples), see the [Patchhaven Environment Variables Reference](https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#patchmon-environment-variables-reference).
 
 ### Volumes
 
@@ -219,8 +219,8 @@ For development with live reload and source code mounting:
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/vmhomelab/PatchMon.git
-   cd PatchMon
+   git clone https://github.com/vmhomelab/Patchhaven.git
+   cd Patchhaven
    ```
 
 2. Start development environment:
@@ -304,8 +304,8 @@ The development setup exposes additional ports for debugging:
 
 1. **Initial Setup**: Clone repository and start development environment
    ```bash
-   git clone https://github.com/vmhomelab/PatchMon.git
-   cd PatchMon
+   git clone https://github.com/vmhomelab/Patchhaven.git
+   cd Patchhaven
    docker compose -f docker/docker-compose.dev.yml up -d --build
    ```
 

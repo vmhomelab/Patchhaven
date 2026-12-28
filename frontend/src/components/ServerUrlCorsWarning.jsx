@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { settingsAPI } from "../utils/api";
 
 const OPERATOR_GUIDE_URL =
-	"https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md";
+	"https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md";
 
 const ServerUrlCorsWarning = ({ enabled = true }) => {
 	const { data } = useQuery({

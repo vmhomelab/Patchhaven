@@ -15,7 +15,7 @@ import { useToast } from "../../contexts/ToastContext";
 import { oidcAPI, permissionsAPI } from "../../utils/api";
 
 const SSO_FALLBACK_DOCS_URL =
-	"https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#sso-provider-unreachable-password-login";
+	"https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#sso-provider-unreachable-password-login";
 
 // Map Patchhaven role to OIDC form field (backend supports these 5 + default)
 const ROLE_TO_OIDC_FIELD = {

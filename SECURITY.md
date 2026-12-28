@@ -7,7 +7,7 @@ affect every host a user monitors, so please report it privately.
 
 **Please do not open a public issue.** Report it through GitHub:
 
-**https://github.com/vmhomelab/PatchMon/security/advisories/new**
+**https://github.com/vmhomelab/Patchhaven/security/advisories/new**
 
 Automated scanner reports use the same way. The scope and severity notes for
 that scan are in `.oss-scanner/threat_model.md`.

@@ -60,7 +60,7 @@ The fastest way to get started is the official setup script. It downloads the co
 
 ```bash
 mkdir patchmon && cd patchmon
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/setup-env.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/setup-env.sh)"
 ```
 
 If a `.env` already exists, the script keeps it and its secrets. It generates secrets only for keys that are missing or empty, and runs on Linux and macOS.
@@ -75,8 +75,8 @@ If you prefer to set things up yourself:
 mkdir patchmon && cd patchmon
 
 # Download the compose file and example env
-curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/docker-compose.yml
-curl -fsSL -o env.example https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/env.example
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/docker-compose.yml
+curl -fsSL -o env.example https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/env.example
 
 # Create your .env and generate the three required secrets
 cp env.example .env
@@ -292,7 +292,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Check the [commits on `main`](https://github.com/vmhomelab/PatchMon/commits/main) for version-specific changes and migration notes before upgrading.
+Check the [commits on `main`](https://github.com/vmhomelab/Patchhaven/commits/main) for version-specific changes and migration notes before upgrading.
 
 <a id="upgrading-to-2-1-4-guacd"></a>
 
@@ -385,7 +385,7 @@ The script does **not** start the new stack, and it does **not** back up your da
 From your Patchhaven compose directory (the one containing `docker-compose.yml` and `.env`):
 
 ```bash
-curl -fsSL -o migrate1-4-2_to_2-0-0.sh https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/tools/migrate1-4-2_to_2-0-0.sh
+curl -fsSL -o migrate1-4-2_to_2-0-0.sh https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/tools/migrate1-4-2_to_2-0-0.sh
 less migrate1-4-2_to_2-0-0.sh
 bash migrate1-4-2_to_2-0-0.sh
 ```
@@ -538,7 +538,7 @@ Either way, read the "Important: Patchhaven 2.0 architecture" note below first, 
 The community Helm chart was written for [PatchMon](https://github.com/PatchMon/PatchMon), the project Patchhaven is based on. It deploys the PatchMon image unless you set the server image to `docker.io/vmhomelabde/patchhaven-server`, and it has not been tested with Patchhaven. It runs on any Kubernetes 1.19+ cluster and is maintained in a separate repository:
 
 - Chart repository: [github.com/RuTHlessBEat200/PatchMon-helm](https://github.com/RuTHlessBEat200/PatchMon-helm)
-- Application repository: [github.com/vmhomelab/PatchMon](https://github.com/vmhomelab/PatchMon)
+- Application repository: [github.com/vmhomelab/Patchhaven](https://github.com/vmhomelab/Patchhaven)
 
 > **Verify against the latest chart.** This page describes the chart values shape. The chart is community-maintained and may be a version or two behind the latest Patchhaven release. Always check the [chart's own README](https://github.com/RuTHlessBEat200/PatchMon-helm) for the current value names and defaults before upgrading.
 
@@ -927,7 +927,7 @@ helm upgrade patchmon oci://ghcr.io/ruthlessbeat200/charts/patchmon \
   --wait --timeout 10m
 ```
 
-Check the [chart releases page](https://github.com/RuTHlessBEat200/PatchMon-helm/releases) and the [Patchhaven commits](https://github.com/vmhomelab/PatchMon/commits/main) before upgrading.
+Check the [chart releases page](https://github.com/RuTHlessBEat200/PatchMon-helm/releases) and the [Patchhaven commits](https://github.com/vmhomelab/Patchhaven/commits/main) before upgrading.
 
 > **Note:** For about the first 24 hours after a release is published, Patchhaven may still report an older version as the latest available. That is expected and is part of our phased rollout. See [Why the newest version can take a day to appear](#why-the-newest-version-can-take-a-day-to-appear) in the Docker chapter.
 
@@ -1521,7 +1521,7 @@ Response is `healthy` (plain text) or a JSON structure when the `Accept: applica
 ### Support
 
 - Chart issues: [github.com/RuTHlessBEat200/PatchMon-helm/issues](https://github.com/RuTHlessBEat200/PatchMon-helm/issues)
-- Application issues: [github.com/vmhomelab/PatchMon](https://github.com/vmhomelab/PatchMon)
+- Application issues: [github.com/vmhomelab/Patchhaven](https://github.com/vmhomelab/Patchhaven)
 
 ---
 

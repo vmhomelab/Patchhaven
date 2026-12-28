@@ -3,5 +3,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Documentation
-    url: https://github.com/vmhomelab/PatchMon/tree/main/docs
+    url: https://github.com/vmhomelab/Patchhaven/tree/main/docs
     about: Installation, configuration and troubleshooting.

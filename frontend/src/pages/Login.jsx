@@ -220,7 +220,7 @@ const Login = () => {
 				if (shouldFetchFresh) {
 					try {
 						const releaseResponse = await fetch(
-							"https://api.github.com/repos/vmhomelab/PatchMon/releases/latest",
+							"https://api.github.com/repos/vmhomelab/Patchhaven/releases/latest",
 							{
 								headers: {
 									Accept: "application/vnd.github.v3+json",
@@ -586,7 +586,7 @@ const Login = () => {
 										)}
 
 										<a
-											href="https://github.com/vmhomelab/PatchMon/releases/latest"
+											href="https://github.com/vmhomelab/Patchhaven/releases/latest"
 											target="_blank"
 											rel="noopener noreferrer"
 											className="inline-flex items-center gap-2 text-sm text-blue-300 hover:text-blue-200 transition-colors font-medium"

@@ -906,9 +906,9 @@ The `/api/v1/gethomepage/*` endpoints are subject to Patchhaven's general API ra
 
 ### Support and resources
 
-- **Patchhaven documentation:** [docs](https://github.com/vmhomelab/PatchMon/tree/main/docs)
+- **Patchhaven documentation:** [docs](https://github.com/vmhomelab/Patchhaven/tree/main/docs)
 - **GetHomepage documentation:** [gethomepage.dev](https://gethomepage.dev)
-- **GitHub issues:** [github.com/vmhomelab/PatchMon/issues](https://github.com/vmhomelab/PatchMon/issues)
+- **GitHub issues:** [github.com/vmhomelab/Patchhaven/issues](https://github.com/vmhomelab/Patchhaven/issues)
 
 ---
 
@@ -1529,7 +1529,7 @@ chmod +x /root/proxmox_auto_enroll.sh
 ```bash
 # Download script template
 cd /root
-wget https://raw.githubusercontent.com/vmhomelab/PatchMon/main/agents/proxmox_auto_enroll.sh
+wget https://raw.githubusercontent.com/vmhomelab/Patchhaven/main/agents/proxmox_auto_enroll.sh
 chmod +x proxmox_auto_enroll.sh
 
 # Edit configuration
@@ -2719,13 +2719,13 @@ A: Use debug mode: `DEBUG=true ./proxmox_auto_enroll.sh`
 
 #### Documentation
 
-- **Patchhaven Documentation**: https://github.com/vmhomelab/PatchMon/tree/main/docs
-- **Agent Documentation**: https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#managing-the-patchmon-agent
+- **Patchhaven Documentation**: https://github.com/vmhomelab/Patchhaven/tree/main/docs
+- **Agent Documentation**: https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#managing-the-patchmon-agent
 
 #### Help
 
-- **GitHub Issues**: https://github.com/vmhomelab/PatchMon/issues
-- **GitHub Discussions**: https://github.com/vmhomelab/PatchMon/discussions
+- **GitHub Issues**: https://github.com/vmhomelab/Patchhaven/issues
+- **GitHub Discussions**: https://github.com/vmhomelab/Patchhaven/discussions
 
 <a id="deploying-the-windows-agent-with-microsoft-intune"></a>
 
@@ -2735,7 +2735,7 @@ A: Use debug mode: `DEBUG=true ./proxmox_auto_enroll.sh`
 
 This chapter deploys the Patchhaven agent to Windows devices as an Intune **Win32 app**. A single package, built from three scripts kept in the Patchhaven repository, enrols every device with one auto-enrolment token, installs the agent and registers the `PatchMonAgent` service. You do not need to create hosts by hand or copy per-host install commands.
 
-The scripts live in [`tools/intune/`](https://github.com/vmhomelab/PatchMon/tree/main/tools/intune) on GitHub:
+The scripts live in [`tools/intune/`](https://github.com/vmhomelab/Patchhaven/tree/main/tools/intune) on GitHub:
 
 | File | Used as | What it does |
 |------|---------|--------------|
@@ -2799,7 +2799,7 @@ The agent binary is not code-signed yet, and real-time protection can quarantine
 
 ### Step 2: Prepare the Scripts
 
-1. Download `install.ps1`, `detect.ps1` and `uninstall.ps1` from [`tools/intune/`](https://github.com/vmhomelab/PatchMon/tree/main/tools/intune).
+1. Download `install.ps1`, `detect.ps1` and `uninstall.ps1` from [`tools/intune/`](https://github.com/vmhomelab/Patchhaven/tree/main/tools/intune).
 2. In `install.ps1`, set the three values at the top:
 
    ```powershell
@@ -5333,4 +5333,4 @@ If issues persist:
 
 1. Check Patchhaven server logs for detailed error information
 2. Use the built-in [Swagger UI](#interactive-api-reference-swagger) to test endpoints interactively
-3. Search or create an issue at [github.com/vmhomelab/PatchMon](https://github.com/vmhomelab/PatchMon/issues)
+3. Search or create an issue at [github.com/vmhomelab/Patchhaven](https://github.com/vmhomelab/Patchhaven/issues)

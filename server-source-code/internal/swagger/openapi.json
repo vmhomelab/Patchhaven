@@ -3,7 +3,7 @@
 	"info": {
 		"title": "Patchhaven Integration API",
 		"version": "1.0.0",
-		"description": "Patchhaven API documentation for integrations. Covers scoped credentials, GetHomepage widget, agent endpoints, and auto-enrollment. For full application documentation, see: https://github.com/vmhomelab/PatchMon/blob/main/docs/api-integrations-guide.md#integration-api-documentation"
+		"description": "Patchhaven API documentation for integrations. Covers scoped credentials, GetHomepage widget, agent endpoints, and auto-enrollment. For full application documentation, see: https://github.com/vmhomelab/Patchhaven/blob/main/docs/api-integrations-guide.md#integration-api-documentation"
 	},
 	"servers": [
 		{

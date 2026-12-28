@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates or updates .env for the Patchhaven Docker stack. Must keep working as:
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/setup-env.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/setup-env.sh)"
 #   ./setup-env.sh
 
 set -e
@@ -8,7 +8,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main}"
+UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main}"
 
 if [ -t 0 ]; then
   PROMPT_FD=0

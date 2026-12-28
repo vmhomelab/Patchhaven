@@ -1,14 +1,14 @@
 #!/bin/bash
 # Patchhaven Docker setup. Must keep working as:
-#   curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/setup-docker.sh | sudo bash
-#   curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/setup-docker.sh | sudo bash -s -- --update
+#   curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/setup-docker.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/setup-docker.sh | sudo bash -s -- --update
 #   sudo ./setup-docker.sh [--update]
 # Supports: Ubuntu 20.04+, Debian 11+, RHEL/CentOS Stream/Rocky/Alma 8+, Fedora 38+
 
 set -euo pipefail
 
 PATCHMON_DIR="/opt/patchmon"
-UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main}"
+UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main}"
 MIN_DOCKER_VERSION="24"
 
 BOLD='\033[1m'
@@ -375,5 +375,5 @@ echo "    Stop:           docker compose -f $PATCHMON_DIR/docker-compose.yml dow
 echo "    Start:          docker compose -f $PATCHMON_DIR/docker-compose.yml up -d"
 echo "    Update:         $(update_command)"
 echo ""
-echo "  Documentation:    https://github.com/vmhomelab/PatchMon/tree/main/docs"
+echo "  Documentation:    https://github.com/vmhomelab/Patchhaven/tree/main/docs"
 echo ""

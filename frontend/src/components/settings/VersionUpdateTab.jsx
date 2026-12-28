@@ -245,12 +245,12 @@ const VersionUpdateTab = () => {
 								</span>
 								<div className="flex items-center gap-2">
 									<a
-										href="https://github.com/vmhomelab/PatchMon"
+										href="https://github.com/vmhomelab/Patchhaven"
 										target="_blank"
 										rel="noopener noreferrer"
 										className="text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 text-sm font-mono"
 									>
-										vmhomelab/PatchMon{" "}
+										vmhomelab/Patchhaven{" "}
 										<ExternalLink className="h-3 w-3 inline ml-1" />
 									</a>
 								</div>

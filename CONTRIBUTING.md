@@ -28,9 +28,9 @@ This guide covers everything you need to know to get set up, make a change and g
 
 | What you have | Where it goes |
 |---|---|
-| A bug, an idea or a question | **[GitHub Issues](https://github.com/vmhomelab/PatchMon/issues)** |
+| A bug, an idea or a question | **[GitHub Issues](https://github.com/vmhomelab/Patchhaven/issues)** |
 | A fix for code or documentation | **A pull request** |
-| A security vulnerability | **[Private advisory](https://github.com/vmhomelab/PatchMon/security/advisories/new)**, see [SECURITY.md](SECURITY.md) |
+| A security vulnerability | **[Private advisory](https://github.com/vmhomelab/Patchhaven/security/advisories/new)**, see [SECURITY.md](SECURITY.md) |
 
 Please open an issue before you write a larger feature, so that nobody builds
 something that does not fit.
@@ -61,11 +61,11 @@ You don't have to write code to contribute. Valued contributions include:
 
 ## Getting Started
 
-1. **Fork** the repository at [github.com/vmhomelab/PatchMon](https://github.com/vmhomelab/PatchMon).
+1. **Fork** the repository at [github.com/vmhomelab/Patchhaven](https://github.com/vmhomelab/Patchhaven).
 2. **Clone** your fork locally:
    ```bash
-   git clone https://github.com/<your-username>/PatchMon.git
-   cd PatchMon
+   git clone https://github.com/<your-username>/Patchhaven.git
+   cd Patchhaven
    ```
 3. **Create a branch** from `dev`:
    ```bash
@@ -379,7 +379,7 @@ See [SECURITY.md](SECURITY.md) for how to report them.
 
 ## Getting Help
 
-Open an [issue](https://github.com/vmhomelab/PatchMon/issues) with your question.
+Open an [issue](https://github.com/vmhomelab/Patchhaven/issues) with your question.
 
 ---
 

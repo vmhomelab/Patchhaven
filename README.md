@@ -6,7 +6,7 @@
 
 **Patch management for your own servers: Linux, FreeBSD and Windows, from one web UI.**
 
-[![Tests](https://github.com/vmhomelab/PatchMon/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/vmhomelab/PatchMon/actions/workflows/test.yml)
+[![Tests](https://github.com/vmhomelab/Patchhaven/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/vmhomelab/Patchhaven/actions/workflows/test.yml)
 [![Docker Hub](https://img.shields.io/docker/v/vmhomelabde/patchhaven-server?sort=semver&label=Docker%20Hub)](https://hub.docker.com/r/vmhomelabde/patchhaven-server)
 [![License](https://img.shields.io/badge/License-AGPL%20v3-blue)](LICENSE)
 
@@ -59,7 +59,7 @@ You need Docker with Compose, 2 CPU cores, 2 GB of memory and 15 GB of disk.
 
 ```bash
 mkdir patchmon && cd patchmon
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main/docker/setup-env.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main/docker/setup-env.sh)"
 docker compose up -d
 ```
 
@@ -123,7 +123,7 @@ flowchart LR
 ```
 
 To work on it, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in the
-[issues](https://github.com/vmhomelab/PatchMon/issues) and security problems as
+[issues](https://github.com/vmhomelab/Patchhaven/issues) and security problems as
 described in [SECURITY.md](SECURITY.md).
 
 ## Licence and origin

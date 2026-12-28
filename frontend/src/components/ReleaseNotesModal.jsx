@@ -263,7 +263,7 @@ const ReleaseNotesModal = ({ isOpen, onAccept }) => {
 
 					<div className="bg-secondary-50 dark:bg-secondary-700 px-4 py-3 sm:px-6">
 						<a
-							href="https://github.com/vmhomelab/PatchMon/commits/main"
+							href="https://github.com/vmhomelab/Patchhaven/commits/main"
 							target="_blank"
 							rel="noopener noreferrer"
 							className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors min-h-[44px]"

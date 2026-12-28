@@ -4,7 +4,7 @@
 
 set -Eeuo pipefail
 
-UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/PatchMon/refs/heads/main}"
+UPSTREAM="${UPSTREAM:-https://raw.githubusercontent.com/vmhomelab/Patchhaven/refs/heads/main}"
 TARGET_DIR="${1:-$PWD}"
 BACKUP_DIR=""
 STACK_DOWN=""

@@ -21,9 +21,9 @@ type CommunityLinksResponse struct {
 // The "github" link also offers users the source code of this version, which
 // section 13 of the AGPL asks for. Keep it, and keep it visible before login.
 var defaultCommunityLinks = []CommunityLink{
-	{ID: "github", URL: "https://github.com/vmhomelab/PatchMon", Label: "Source Code"},
-	{ID: "docs", URL: "https://github.com/vmhomelab/PatchMon/tree/main/docs", Label: "Documentation"},
-	{ID: "github_issues", URL: "https://github.com/vmhomelab/PatchMon/issues", Label: "Report a Bug"},
+	{ID: "github", URL: "https://github.com/vmhomelab/Patchhaven", Label: "Source Code"},
+	{ID: "docs", URL: "https://github.com/vmhomelab/Patchhaven/tree/main/docs", Label: "Documentation"},
+	{ID: "github_issues", URL: "https://github.com/vmhomelab/Patchhaven/issues", Label: "Report a Bug"},
 }
 
 // CommunityHandler handles project links (public).

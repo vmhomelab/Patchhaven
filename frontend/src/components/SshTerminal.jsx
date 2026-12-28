@@ -40,7 +40,7 @@ const WindowsSshNote = () => (
 			built-in Administrator is disabled by default and its name is localised on
 			non-English installs, so use your own admin account.{" "}
 			<a
-				href="https://github.com/vmhomelab/PatchMon/blob/main/docs/admin-guide.md#web-ssh-terminal-windows"
+				href="https://github.com/vmhomelab/Patchhaven/blob/main/docs/admin-guide.md#web-ssh-terminal-windows"
 				target="_blank"
 				rel="noopener noreferrer"
 				className="inline-flex items-center min-h-[44px] md:min-h-0 font-medium underline hover:text-white"
@@ -1066,7 +1066,7 @@ const SshTerminal = ({ host, isOpen, onClose, embedded = false }) => {
 										Proxy via Agent
 									</span>
 									<a
-										href="https://github.com/vmhomelab/PatchMon/blob/main/docs/operator-guide.md#ssh-proxy-ssh-proxy-enabled"
+										href="https://github.com/vmhomelab/Patchhaven/blob/main/docs/operator-guide.md#ssh-proxy-ssh-proxy-enabled"
 										target="_blank"
 										rel="noopener noreferrer"
 										title="SSH Proxy documentation"
