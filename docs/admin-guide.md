@@ -216,7 +216,7 @@ The Roles editor is where custom roles are authored. A role is a named bundle of
 
 - `can_view_dashboard`, `can_view_hosts`, `can_view_users`, `can_view_packages`, `can_view_reports`, `can_view_notification_logs`
 - `can_manage_hosts`, `can_manage_users`, `can_manage_settings`, `can_manage_alerts`, `can_manage_notifications`, `can_manage_compliance`, `can_manage_patching`, `can_manage_automation`, `can_manage_docker`
-- `can_use_remote_access` (SSH terminal and RDP)
+- `can_use_remote_access` (SSH terminal, RDP and VM console)
 - `can_run_scripts` (PowerShell on Windows hosts, scripts before and after patching), `can_export_data`
 
 The `superadmin`, `admin` and `user` roles cannot be edited. The other two built-in roles, `host_manager` and `readonly`, can be edited like custom roles but cannot be deleted. The editor lets you create and edit additional roles alongside them and assign users to them, within the limits described under role escalation protection below.
@@ -710,6 +710,7 @@ The tab strip is context-aware. Some tabs only appear under certain conditions:
 | **Patching** | Yes | Gated by the `patching` module; shows a tier badge if your plan doesn't have it. |
 | **Snapshots** | Conditional | The [snapshots](#vm-snapshots) of the VM this host runs in. Shown once a connection to Proxmox VE, vSphere or Contabo is set up. |
 | **Compliance** | Conditional | Only when the host has reported the compliance integration. Gated by the `compliance` module. |
+| **Console** | Conditional | The [screen of the VM](#vm-console) this host runs in. Shown to users with `can_use_remote_access` once a connection to Proxmox VE or vSphere is set up. |
 | **Terminal** | Yes | Browser-based SSH. Windows hosts need OpenSSH Server enabled. Gated by the `ssh_terminal` module. |
 | **RDP** | Windows hosts only | Browser-based RDP via Guacamole. Gated by the `rdp` module. |
 | **Remote Actions** | All hosts | Reboot. On Windows also PowerShell and uninstalling Windows updates. Shown to roles that may do at least one of them. |
@@ -2317,13 +2318,13 @@ Patchhaven can take a snapshot of a VM before it patches the host in it, and del
 On Proxmox VE, run this as root on one node. The last command prints the token secret once:
 
 ```bash
-pveum role add Patchhaven -privs "VM.Audit VM.Snapshot"
+pveum role add Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"
 pveum user add patchmon@pve
 pveum acl modify /vms -user patchmon@pve -role Patchhaven
 pveum user token add patchmon@pve snapshots -privsep 0
 ```
 
-On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API.
+On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
 
 At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
 
@@ -2349,6 +2350,30 @@ The **Snapshots** tab on the page of a host lists all snapshots its VM has at th
 - Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
 - If you delete a connection, its snapshots stay on the server, and you have to delete them there.
 - A validation (dry run) takes no snapshot.
+
+<a id="vm-console"></a>
+
+### Console of a VM
+
+The **Console** tab on the page of a host shows the screen of the VM the host runs in, with keyboard and mouse. The picture comes from Proxmox VE or vSphere over VNC, so it also works while the VM boots, or when its network, SSH or the agent does not work. LXC containers on Proxmox VE show their text console.
+
+It uses the connections and the assignment of hosts to VMs from [Snapshots Before Patching](#vm-snapshots), steps 1 to 3. Two more things are needed:
+
+- **A privilege for the account.** On Proxmox VE this is `VM.Console`. If you created the role before the console existed, run `pveum role modify Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"`. On vSphere it is **Virtual machine → Interaction → Console interaction**.
+- **`can_use_remote_access`** for the users who may open it.
+
+The browser only connects to Patchhaven, which passes the picture on. On vSphere the Patchhaven server must therefore reach the ESXi hosts on port 443, not only the vCenter. A reverse proxy in front of Patchhaven must allow WebSockets on `/api/v1/vm-console`, as for the SSH terminal.
+
+- Whoever connects sees what is on the screen, including a session that someone has left open. Log out in the VM before you disconnect.
+- Each attempt to open a console is recorded in the audit log as `vm_console_opened`.
+- **Contabo offers no console through its API.** Open it with a VNC program. The address and the password are in the Customer Control Panel under **VNC Control**.
+
+| Message | What to do |
+|---|---|
+| `Permission check failed (/vms/…, VM.Console)` | Add the privilege `VM.Console`, see above |
+| `No VM was found for this host` | Assign the VM under **Patching → Snapshots** |
+| `The VM is switched off` | Start the VM on the server |
+| `The ESXi server … cannot be reached for the console` | Allow connections from the Patchhaven server to this ESXi host on port 443 |
 
 ---
 
@@ -5396,7 +5421,7 @@ Day-to-day NOC tasks.
 | `can_manage_compliance` | Manage Compliance | Trigger compliance scans, remediate findings, install scanners |
 | `can_manage_alerts` | Manage Alerts | Assign, delete and bulk-action alerts |
 | `can_manage_automation` | Manage Automation | Trigger and manage automation jobs |
-| `can_use_remote_access` | Remote Access | Open SSH and RDP terminals against managed hosts |
+| `can_use_remote_access` | Remote Access | Open SSH and RDP terminals and the console of VMs against managed hosts |
 
 #### Administration (High risk)
 

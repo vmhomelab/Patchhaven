@@ -59,6 +59,7 @@ import {
 import HostSnapshots from "../components/host/HostSnapshots";
 import RebootHostModal from "../components/host/RebootHostModal";
 import ServicesDownBanner from "../components/host/ServicesDownBanner";
+import VmConsole from "../components/host/VmConsole";
 import InlineEdit from "../components/InlineEdit";
 import InlineMultiGroupEdit from "../components/InlineMultiGroupEdit";
 import { PackageListDisplay } from "../components/PackageListDisplay";
@@ -356,12 +357,14 @@ const HostDetail = () => {
 	}, [host]);
 
 	const isWindowsHost = hostIsWindows(host);
+	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
 	const remoteAccessTabs = getRemoteAccessTabs({
 		isWindowsHost,
 		canUseRemoteAccess: canUseRemoteAccess(),
 		canUseRemoteActions:
 			canManageHosts() || canManagePatching() || canRunScripts(),
 		canReboot: canManageHosts(),
+		hypervisors,
 	});
 	const isFreeBSDHost = hostIsFreeBSD(host);
 	const showSELinux = showsSELinuxStatus(host);
@@ -932,7 +935,6 @@ const HostDetail = () => {
 	})();
 
 	const diskThreshold = useDiskThreshold();
-	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
 	const showSnapshots = hasModule("patching") && hypervisors.length > 0;
 
 	// update_interval drives the Reporting pill threshold (×1 = green→amber,
@@ -3185,6 +3187,19 @@ const HostDetail = () => {
 								)}
 							</button>
 						)}
+						{remoteAccessTabs.console && (
+							<button
+								type="button"
+								onClick={() => handleTabChange("console")}
+								className={`px-4 py-2 text-sm font-medium ${
+									activeTab === "console"
+										? "text-primary-600 dark:text-primary-400 border-b-2 border-primary-500"
+										: "text-secondary-500 dark:text-white hover:text-secondary-700 dark:hover:text-primary-400"
+								}`}
+							>
+								Console
+							</button>
+						)}
 						{remoteAccessTabs.terminal && (
 							<button
 								type="button"
@@ -3978,6 +3993,13 @@ const HostDetail = () => {
 									variant="inline"
 								/>
 							)}
+
+						{/* Stays mounted like the terminal, so that another tab does not end it. */}
+						{host && remoteAccessTabs.console && (
+							<div className={activeTab === "console" ? "" : "hidden"}>
+								<VmConsole key={hostId} hostId={hostId} />
+							</div>
+						)}
 
 						{/* RDP - Windows hosts only. Gated by the rdp module (Max tier). */}
 						{host && remoteAccessTabs.rdp && hasModule("rdp") && (

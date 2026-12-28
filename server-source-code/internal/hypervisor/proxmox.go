@@ -39,6 +39,7 @@ type proxmoxGuest struct {
 	Type     string `json:"type"` // qemu or lxc
 	Name     string `json:"name"`
 	Template int    `json:"template"`
+	Status   string `json:"status"` // such as running or stopped
 }
 
 func (g proxmoxGuest) path() string {

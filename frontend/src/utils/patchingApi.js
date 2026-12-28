@@ -256,6 +256,10 @@ export const patchingAPI = {
 		api
 			.get(`/patching/host-vms/${encodeURIComponent(hostId)}/snapshots`)
 			.then((res) => res.data),
+	openConsole: (hostId) =>
+		api
+			.post(`/patching/host-vms/${encodeURIComponent(hostId)}/console`)
+			.then((res) => res.data),
 	getSnapshots: () =>
 		api.get("/patching/snapshots").then((res) => res.data.snapshots),
 	deleteSnapshot: (id) =>

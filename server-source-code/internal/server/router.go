@@ -39,6 +39,9 @@ import (
 // rdpTicketRateLimit is RDP ticket requests per user per minute.
 const rdpTicketRateLimit = 10
 
+// vmConsoleRateLimit is how many consoles of VMs a user can open per minute.
+const vmConsoleRateLimit = 20
+
 // aiRouteTimeout leaves room to report the timeout of a slow self-hosted model.
 const aiRouteTimeout = ai.LocalRequestTimeout + 10*time.Second
 
@@ -288,6 +291,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	containerAutoUpdatesHandler := handler.NewContainerAutoUpdatesHandler(dbProvider, dockerStore, settingsStore, auditLogsStore, cfg, log)
 	patchSchedulesHandler := handler.NewPatchSchedulesHandler(dbProvider, settingsStore, permissionsStore, auditLogsStore, cfg, log)
 	vmSnapshotsHandler := handler.NewVMSnapshotsHandler(dbProvider, permissionsStore, auditLogsStore, enc, log)
+	vmConsoleHandler := handler.NewVMConsoleHandler(dbProvider, auditLogsStore, enc, log)
 	hostServicesHandler := handler.NewHostServicesHandler(dbProvider, hostsStore, auditLogsStore, notifyEmit, log)
 	agentOptionsHandler := handler.NewAgentOptionsHandler(dbProvider, hostsStore, auditLogsStore, registry, log)
 	patchScriptsHandler := handler.NewPatchScriptsHandler(dbProvider, permissionsStore, auditLogsStore, log)
@@ -377,6 +381,9 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 		if rdpEnabled {
 			r.With(hostctx.RequireModule("rdp")).Handle("/rdp/websocket-tunnel", rdpHandler.WebsocketTunnelHandler())
 		}
+
+		// Console of a VM (ticket auth via query param).
+		r.With(hostctx.RequireModule("patching")).Get("/vm-console", vmConsoleHandler.ServeWS)
 
 		r.Get("/auth/signup-enabled", authHandler.SignupEnabled)
 		r.With(middleware.RateLimit(redisResolver, cfgResolver, middleware.RateLimitAuth)).Post("/auth/login", authHandler.Login)
@@ -710,6 +717,12 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/host-vms/{hostId}", vmSnapshotsHandler.ResetHostVM)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/snapshots", vmSnapshotsHandler.ListSnapshots)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/snapshots/{id}", vmSnapshotsHandler.DeleteSnapshot)
+			// The console of the VM a host runs in, over the same connections.
+			r.With(
+				middleware.RequirePermission("can_use_remote_access", permissionsStore),
+				hostctx.RequireModule("patching"),
+				middleware.RateLimitPerUser(redisResolver, "vm-console", vmConsoleRateLimit, time.Minute),
+			).Post("/patching/host-vms/{hostId}/console", vmConsoleHandler.Open)
 			// Windows Update metadata for a host (UI-facing). Part of the patching feature set.
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/windows-updates/{hostId}", windowsUpdatesHandler.ListForHost)
 

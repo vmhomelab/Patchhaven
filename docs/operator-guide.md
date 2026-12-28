@@ -1563,6 +1563,7 @@ Every Patchhaven reverse proxy, regardless of flavour, must handle four things c
    - Agent control channel: `/api/v1/agents/ws`
    - Browser SSH terminal: `/api/v1/ssh-terminal/{hostId}`
    - Browser RDP tunnel: `/api/v1/rdp/websocket-tunnel`
+   - Browser console of a VM: `/api/v1/vm-console`
    - Live patch-run log stream: `/api/v1/patching/runs/{id}/stream`
 3. **Forward the original protocol** via `X-Forwarded-Proto: https`. The server reads this header to know the connection is secure and to construct correct `wss://` URLs for agents.
 4. **Use a long read timeout (86400 seconds / 24 hours).** The agent control channel is an idle-tolerant connection that sends pings every 30 seconds; most proxies default to a 60-second idle timeout and will drop the connection before the agent can detect the disconnect.
@@ -1588,13 +1589,14 @@ A client that connects to Patchhaven directly from any other address cannot chan
 
 ### WebSocket endpoints to verify
 
-When you first wire up a proxy, test these four endpoints from a browser or agent and confirm they stay connected. All four require the same upgrade-and-long-timeout treatment:
+When you first wire up a proxy, test these five endpoints from a browser or agent and confirm they stay connected. All five require the same upgrade-and-long-timeout treatment:
 
 | Endpoint | Used by | Auth |
 |---|---|---|
 | `/api/v1/agents/ws` | Patchhaven agent | `X-API-ID` + `X-API-KEY` headers |
 | `/api/v1/ssh-terminal/{hostId}` | Browser SSH terminal | Short-lived ticket in `?ticket=...` |
 | `/api/v1/rdp/websocket-tunnel` | Browser RDP (Guacamole) | Short-lived ticket |
+| `/api/v1/vm-console` | Browser console of a VM | Short-lived ticket in `?ticket=...` |
 | `/api/v1/patching/runs/{id}/stream` | Patch-run live log UI | JWT cookie / bearer |
 
 If your agents show as "connecting" and then drop every few minutes, the read timeout is almost certainly too short.

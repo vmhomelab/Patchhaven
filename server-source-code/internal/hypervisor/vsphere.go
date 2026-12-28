@@ -26,6 +26,8 @@ var vmProperties = []string{"name", "config.template", "config.hardware.device"}
 type vsphere struct {
 	client  *vim25.Client
 	session *session.Manager
+	// guarded reaches the ESXi servers for consoles.
+	guarded *http.Transport
 }
 
 func newVSphere(ctx context.Context, cfg Config, u *url.URL) (*vsphere, error) {
@@ -43,7 +45,7 @@ func newVSphere(ctx context.Context, cfg Config, u *url.URL) (*vsphere, error) {
 	if err != nil {
 		return nil, vsphereError(err)
 	}
-	v := &vsphere{client: client, session: session.NewManager(client)}
+	v := &vsphere{client: client, session: session.NewManager(client), guarded: source}
 	if err := v.session.Login(ctx, url.UserPassword(cfg.Username, cfg.Secret)); err != nil {
 		return nil, vsphereError(err)
 	}
@@ -67,10 +69,12 @@ func vsphereError(err error) error {
 		return ErrVMNotFound
 	case fault.Is(err, &types.TaskInProgress{}):
 		return ErrBusy
+	case fault.Is(err, &types.InvalidPowerState{}):
+		return ErrVMOff
 	case fault.Is(err, &types.NoPermission{}):
 		return errors.New("the vSphere account lacks a privilege for this operation")
 	case fault.Is(err, &types.RestrictedVersion{}):
-		return errors.New("the license of this ESXi server does not allow snapshots through its API")
+		return errors.New("the license of this ESXi server does not allow this through its API")
 	}
 	return err
 }

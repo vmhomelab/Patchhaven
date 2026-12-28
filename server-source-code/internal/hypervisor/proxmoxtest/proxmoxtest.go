@@ -6,13 +6,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
 )
 
 // Taken is when every snapshot was taken, according to the server.
@@ -22,6 +26,8 @@ var Taken = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 const (
 	TokenID = "patchmon@pve!snapshots"
 	Secret  = "0b5a9f4e-1111-2222-3333-444455556666"
+	// Password is what vncproxy generates for VMs.
+	Password = "s3cr3t!x"
 )
 
 // Guest is a VM or a container.
@@ -33,6 +39,7 @@ type Guest struct {
 	Template  bool
 	Lock      string // such as "backup"
 	Snapshots []string
+	Off       bool
 }
 
 type task struct {
@@ -48,8 +55,13 @@ type Server struct {
 	// Hold keeps tasks running.
 	Hold bool
 	// Fail makes tasks end with this error.
-	Fail  string
-	tasks map[string]*task
+	Fail string
+	// VNC connects to the screen of a VM. The password is empty for containers, which use the
+	// first characters of the ticket. Without VNC the console sends back what it receives.
+	VNC func(password string) (net.Conn, error)
+
+	tasks    map[string]*task
+	consoles map[string]string // VNC password by path, port and ticket
 }
 
 // New starts a server with a self-signed certificate, stopped when the test ends.
@@ -72,15 +84,19 @@ func (s *Server) Handler() http.Handler {
 	if s.tasks == nil {
 		s.tasks = map[string]*task{}
 	}
+	s.consoles = map[string]string{}
 	const guest = "/api2/json/nodes/{node}/{type}/{vmid}"
 	mux.HandleFunc("GET /api2/json/cluster/resources", func(w http.ResponseWriter, _ *http.Request) {
 		list := []map[string]any{}
 		for id, g := range s.Guests {
-			template := 0
+			status, template := "running", 0
+			if g.Off {
+				status = "stopped"
+			}
 			if g.Template {
 				template = 1
 			}
-			list = append(list, map[string]any{"vmid": id, "node": g.Node, "type": g.Type, "name": g.Name, "template": template})
+			list = append(list, map[string]any{"vmid": id, "node": g.Node, "type": g.Type, "name": g.Name, "template": template, "status": status})
 		}
 		reply(w, list)
 	})
@@ -120,6 +136,21 @@ func (s *Server) Handler() http.Handler {
 			reply(w, map[string]any{"status": "stopped", "exitstatus": t.result})
 		}
 	})
+	mux.HandleFunc("POST "+guest+"/vncproxy", s.guest(func(w http.ResponseWriter, r *http.Request, g *Guest) {
+		ticket := fmt.Sprintf("PVEVNC:%08X::a+b/c==", len(s.consoles)+1)
+		out := map[string]any{"port": "5900", "ticket": ticket}
+		password := ""
+		if r.FormValue("generate-password") != "" {
+			if g.Type == "lxc" {
+				http.Error(w, `{"data":null,"errors":{"generate-password":"property is not defined in schema"}}`, http.StatusBadRequest)
+				return
+			}
+			password = Password
+			out["password"] = password
+		}
+		s.consoles[strings.TrimSuffix(r.URL.Path, "/vncproxy")+" 5900 "+ticket] = password
+		reply(w, out)
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Mu.Lock()
 		defer s.Mu.Unlock()
@@ -127,8 +158,63 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "", http.StatusUnauthorized)
 			return
 		}
+		if path, ok := strings.CutSuffix(r.URL.Path, "/vncwebsocket"); ok {
+			key := path + " " + r.FormValue("port") + " " + r.FormValue("vncticket")
+			password, known := s.consoles[key]
+			delete(s.consoles, key)
+			if !known {
+				http.Error(w, "", http.StatusUnauthorized)
+				return
+			}
+			// It lasts, so it must not hold the lock.
+			s.Mu.Unlock()
+			s.console(w, r, password)
+			s.Mu.Lock()
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) console(w http.ResponseWriter, r *http.Request, password string) {
+	upgrader := websocket.Upgrader{Subprotocols: []string{"binary"}}
+	ws, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = ws.Close() }()
+	if s.VNC == nil {
+		for {
+			kind, b, err := ws.ReadMessage()
+			if err != nil || ws.WriteMessage(kind, b) != nil {
+				return
+			}
+		}
+	}
+	vnc, err := s.VNC(password)
+	if err != nil {
+		return
+	}
+	defer func() { _ = vnc.Close() }()
+	go func() {
+		defer func() { _ = vnc.Close() }()
+		for {
+			_, b, err := ws.ReadMessage()
+			if err != nil {
+				return
+			}
+			if _, err := vnc.Write(b); err != nil {
+				return
+			}
+		}
+	}()
+	b := make([]byte, 64<<10)
+	for {
+		n, err := vnc.Read(b)
+		if err != nil || ws.WriteMessage(websocket.BinaryMessage, b[:n]) != nil {
+			return
+		}
+	}
 }
 
 func (s *Server) guest(next func(http.ResponseWriter, *http.Request, *Guest)) http.HandlerFunc {

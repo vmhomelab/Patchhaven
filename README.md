@@ -46,7 +46,7 @@ Everything runs in your own network, and Patchhaven sends no usage statistics.
 
 ### Access
 
-- **Remote access in the browser.** SSH for Linux and RDP for Windows, also through the agent.
+- **Remote access in the browser.** SSH for Linux and RDP for Windows, also through the agent. The console of a VM on Proxmox VE or VMware vSphere, even without a network in the VM.
 - **AI assistant in the terminal.** Works with a local model (Ollama or any OpenAI-compatible server) or with a cloud provider.
 - **Sign-in.** Roles and permissions, two-factor authentication, OIDC single sign-on.
 - **REST API.** Documented under `/api-docs` on your server.

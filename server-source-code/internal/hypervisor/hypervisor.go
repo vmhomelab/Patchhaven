@@ -1,4 +1,5 @@
-// Package hypervisor creates and deletes VM snapshots on Proxmox VE, VMware vSphere and at Contabo.
+// Package hypervisor creates and deletes VM snapshots on Proxmox VE, VMware vSphere and at
+// Contabo, and opens the console of VMs.
 package hypervisor
 
 import (
@@ -79,6 +80,8 @@ type Client interface {
 	// TaskDone reports whether a task has ended. taskErr says why it failed, err why its
 	// state could not be read.
 	TaskDone(ctx context.Context, task string) (done bool, taskErr, err error)
+	// OpenConsole opens the screen of a VM. Keep the client open as long as the console.
+	OpenConsole(ctx context.Context, ref string) (*Console, error)
 	Close()
 }
 

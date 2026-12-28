@@ -5,8 +5,13 @@ import { defineConfig } from "vite";
 // https://vitejs.dev/config/
 export default defineConfig({
 	plugins: [react()],
+	// noVNC needs top-level await. It is only loaded for the console of a VM, so browsers that
+	// are too old for it can still use everything else.
+	esbuild: { supported: { "top-level-await": true } },
 	optimizeDeps: {
 		include: ["xterm", "xterm-addon-fit"],
+		// Its top-level await does not fit the target below.
+		exclude: ["@novnc/novnc"],
 		esbuildOptions: {
 			target: "es2020",
 		},
