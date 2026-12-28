@@ -1074,7 +1074,7 @@ CREATE TABLE IF NOT EXISTS patch_run_scripts (
 CREATE TABLE IF NOT EXISTS hypervisors (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('proxmox', 'vsphere')),
+    kind TEXT NOT NULL CHECK (kind IN ('proxmox', 'vsphere', 'contabo')),
     url TEXT NOT NULL,
     username TEXT NOT NULL,
     secret TEXT NOT NULL,
@@ -1082,7 +1082,9 @@ CREATE TABLE IF NOT EXISTS hypervisors (
     last_checked_at TIMESTAMP(3),
     last_error TEXT,
     created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    client_id TEXT NOT NULL DEFAULT '',
+    client_secret TEXT NOT NULL DEFAULT ''
 );
 
 -- host_vms: the VM or container each host runs in

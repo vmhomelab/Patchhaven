@@ -493,6 +493,8 @@ type Hypervisor struct {
 	LastError       *string          `json:"last_error"`
 	CreatedAt       pgtype.Timestamp `json:"created_at"`
 	UpdatedAt       pgtype.Timestamp `json:"updated_at"`
+	ClientID        string           `json:"client_id"`
+	ClientSecret    string           `json:"client_secret"`
 }
 
 type InstallState struct {

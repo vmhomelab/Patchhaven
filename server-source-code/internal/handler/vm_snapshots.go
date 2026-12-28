@@ -62,18 +62,30 @@ type hypervisorRequest struct {
 	// Secret may be empty on an update to keep the saved one.
 	Secret          string `json:"secret"`
 	CertFingerprint string `json:"cert_fingerprint"`
+	// ClientID and ClientSecret are only for Contabo. ClientSecret may be empty like Secret.
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
 }
 
 // validate cleans the request up and returns what is wrong with it, or "".
 func (req *hypervisorRequest) validate() string {
 	req.Name, req.Username, req.Secret = strings.TrimSpace(req.Name), strings.TrimSpace(req.Username), strings.TrimSpace(req.Secret)
+	req.ClientID, req.ClientSecret = strings.TrimSpace(req.ClientID), strings.TrimSpace(req.ClientSecret)
+	if req.Kind == hypervisor.KindContabo {
+		// Contabo is always at the same address, and its certificate must be valid.
+		req.URL, req.CertFingerprint = hypervisor.ContaboURL, ""
+	} else {
+		req.ClientID, req.ClientSecret = "", ""
+	}
 	switch {
 	case req.Name == "" || utf8.RuneCountInString(req.Name) > maxHypervisorName:
 		return "The name must have between 1 and 100 characters"
-	case req.Kind != hypervisor.KindProxmox && req.Kind != hypervisor.KindVSphere:
-		return "Choose Proxmox VE or VMware vSphere"
+	case !slices.Contains([]string{hypervisor.KindProxmox, hypervisor.KindVSphere, hypervisor.KindContabo}, req.Kind):
+		return "Choose Proxmox VE, VMware vSphere or Contabo"
 	case req.Username == "" || len(req.Username) > maxHypervisorField || len(req.Secret) > maxHypervisorField:
 		return "Enter the account"
+	case req.Kind == hypervisor.KindContabo && req.ClientID == "" || len(req.ClientID) > maxHypervisorField || len(req.ClientSecret) > maxHypervisorField:
+		return "Enter the client ID"
 	case req.Kind == hypervisor.KindProxmox && !proxmoxTokenID.MatchString(req.Username):
 		return "The token ID must look like user@pve!name"
 	case req.CertFingerprint != "" && !certFingerprint.MatchString(req.CertFingerprint):
@@ -91,6 +103,7 @@ func (h *VMSnapshotsHandler) hypervisorResponse(r *http.Request, row db.Hypervis
 	out := map[string]any{"id": row.ID, "name": row.Name, "kind": row.Kind}
 	if roleHas(r, h.permissions, func(p *models.RolePermission) bool { return p.CanManageSettings }) {
 		out["url"], out["username"], out["cert_fingerprint"] = row.Url, row.Username, row.CertFingerprint
+		out["client_id"] = row.ClientID
 		out["last_checked_at"], out["last_error"], out["snapshot_count"] = pgTimeToISOPtr(row.LastCheckedAt), row.LastError, snapshots
 	}
 	return out
@@ -126,16 +139,17 @@ func (h *VMSnapshotsHandler) CreateHypervisor(w http.ResponseWriter, r *http.Req
 	if !ok {
 		return
 	}
-	if req.Secret == "" {
+	if req.Secret == "" || req.Kind == hypervisor.KindContabo && req.ClientSecret == "" {
 		Error(w, http.StatusBadRequest, "Enter the secret or password")
 		return
 	}
-	secret, ok := h.check(w, r, req)
+	saved, ok := h.check(w, r, req)
 	if !ok {
 		return
 	}
 	row, err := h.db.DB(r.Context()).Queries.CreateHypervisor(r.Context(), db.CreateHypervisorParams{
-		ID: uuid.New().String(), Name: req.Name, Kind: req.Kind, Url: req.URL, Username: req.Username, Secret: secret, CertFingerprint: req.CertFingerprint,
+		ID: uuid.New().String(), Name: req.Name, Kind: req.Kind, Url: req.URL, Username: req.Username, Secret: saved.Secret, CertFingerprint: req.CertFingerprint,
+		ClientID: req.ClientID, ClientSecret: saved.ClientSecret,
 	})
 	if err != nil {
 		h.fail(w, "create hypervisor", err)
@@ -161,26 +175,33 @@ func (h *VMSnapshotsHandler) UpdateHypervisor(w http.ResponseWriter, r *http.Req
 		Error(w, http.StatusBadRequest, "The type of a connection cannot be changed")
 		return
 	}
-	if req.Secret == "" {
+	for _, secret := range []struct {
+		value *string
+		saved string
+	}{{&req.Secret, old.Secret}, {&req.ClientSecret, old.ClientSecret}} {
+		if *secret.value != "" || secret.saved == "" {
+			continue
+		}
 		// Otherwise the saved secret could be sent to a server of someone's choice.
-		if req.URL != old.Url || req.Username != old.Username {
+		if req.URL != old.Url || req.Username != old.Username || req.ClientID != old.ClientID {
 			Error(w, http.StatusBadRequest, "Enter the secret or password again when you change the address or the account")
 			return
 		}
 		if h.enc != nil {
-			req.Secret, err = h.enc.Decrypt(old.Secret)
+			*secret.value, err = h.enc.Decrypt(secret.saved)
 		}
-		if err != nil || req.Secret == "" {
+		if err != nil || *secret.value == "" {
 			Error(w, http.StatusBadRequest, "The saved secret cannot be read any more. Enter it again")
 			return
 		}
 	}
-	secret, ok := h.check(w, r, req)
+	saved, ok := h.check(w, r, req)
 	if !ok {
 		return
 	}
 	row, err := q.UpdateHypervisor(r.Context(), db.UpdateHypervisorParams{
-		ID: old.ID, Name: req.Name, Url: req.URL, Username: req.Username, Secret: secret, CertFingerprint: req.CertFingerprint,
+		ID: old.ID, Name: req.Name, Url: req.URL, Username: req.Username, Secret: saved.Secret, CertFingerprint: req.CertFingerprint,
+		ClientID: req.ClientID, ClientSecret: saved.ClientSecret,
 	})
 	if err != nil {
 		h.fail(w, "update hypervisor", err)
@@ -218,19 +239,23 @@ func (h *VMSnapshotsHandler) readHypervisor(w http.ResponseWriter, r *http.Reque
 	return req, true
 }
 
-// check signs in to the server and returns the encrypted secret. When the certificate is not
+// check signs in to the server and returns it with encrypted secrets. When the certificate is not
 // trusted it answers with its fingerprint, for the user to confirm.
-func (h *VMSnapshotsHandler) check(w http.ResponseWriter, r *http.Request, req hypervisorRequest) (string, bool) {
+func (h *VMSnapshotsHandler) check(w http.ResponseWriter, r *http.Request, req hypervisorRequest) (db.Hypervisor, bool) {
+	row := db.Hypervisor{Kind: req.Kind, Url: req.URL, Username: req.Username, CertFingerprint: req.CertFingerprint, ClientID: req.ClientID}
 	if h.enc == nil {
 		Error(w, http.StatusServiceUnavailable, "The server has no key to encrypt the secret with")
-		return "", false
+		return row, false
 	}
-	secret, err := h.enc.Encrypt(req.Secret)
+	var err error
+	if row.Secret, err = h.enc.Encrypt(req.Secret); err == nil && req.ClientSecret != "" {
+		row.ClientSecret, err = h.enc.Encrypt(req.ClientSecret)
+	}
 	if err != nil {
 		h.fail(w, "encrypt secret", err)
-		return "", false
+		return row, false
 	}
-	client, err := h.snapshots.Connect(r.Context(), db.Hypervisor{Kind: req.Kind, Url: req.URL, Username: req.Username, Secret: secret, CertFingerprint: req.CertFingerprint})
+	client, err := h.snapshots.Connect(r.Context(), row)
 	var vms []hypervisor.VM
 	if err == nil {
 		vms, err = client.ListVMs(r.Context())
@@ -238,20 +263,20 @@ func (h *VMSnapshotsHandler) check(w http.ResponseWriter, r *http.Request, req h
 	}
 	var cert *hypervisor.CertificateError
 	switch {
-	case errors.As(err, &cert):
+	case req.Kind != hypervisor.KindContabo && errors.As(err, &cert):
 		JSON(w, http.StatusConflict, map[string]any{
 			"error":       "The certificate of the server is not trusted",
 			"certificate": map[string]any{"fingerprint": cert.Fingerprint, "subject": cert.Subject, "not_after": cert.NotAfter.UTC().Format(time.RFC3339)},
 		})
-		return "", false
+		return row, false
 	case err != nil:
 		Error(w, http.StatusBadGateway, "The connection does not work: "+err.Error())
-		return "", false
+		return row, false
 	case len(vms) == 0:
 		Error(w, http.StatusBadGateway, "The connection works, but the account sees no VMs. Check its permissions")
-		return "", false
+		return row, false
 	}
-	return secret, true
+	return row, true
 }
 
 // ListVMs handles GET /patching/vms, for choosing a VM by hand.

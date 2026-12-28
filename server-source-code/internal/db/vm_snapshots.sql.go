@@ -44,9 +44,9 @@ func (q *Queries) CountExistingVMSnapshots(ctx context.Context) ([]CountExisting
 }
 
 const createHypervisor = `-- name: CreateHypervisor :one
-INSERT INTO hypervisors (id, name, kind, url, username, secret, cert_fingerprint)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at
+INSERT INTO hypervisors (id, name, kind, url, username, secret, cert_fingerprint, client_id, client_secret)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at, client_id, client_secret
 `
 
 type CreateHypervisorParams struct {
@@ -57,6 +57,8 @@ type CreateHypervisorParams struct {
 	Username        string `json:"username"`
 	Secret          string `json:"secret"`
 	CertFingerprint string `json:"cert_fingerprint"`
+	ClientID        string `json:"client_id"`
+	ClientSecret    string `json:"client_secret"`
 }
 
 func (q *Queries) CreateHypervisor(ctx context.Context, arg CreateHypervisorParams) (Hypervisor, error) {
@@ -68,6 +70,8 @@ func (q *Queries) CreateHypervisor(ctx context.Context, arg CreateHypervisorPara
 		arg.Username,
 		arg.Secret,
 		arg.CertFingerprint,
+		arg.ClientID,
+		arg.ClientSecret,
 	)
 	var i Hypervisor
 	err := row.Scan(
@@ -82,6 +86,8 @@ func (q *Queries) CreateHypervisor(ctx context.Context, arg CreateHypervisorPara
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientID,
+		&i.ClientSecret,
 	)
 	return i, err
 }
@@ -163,7 +169,7 @@ func (q *Queries) GetHostVM(ctx context.Context, hostID string) (GetHostVMRow, e
 }
 
 const getHypervisor = `-- name: GetHypervisor :one
-SELECT id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at FROM hypervisors WHERE id = $1
+SELECT id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at, client_id, client_secret FROM hypervisors WHERE id = $1
 `
 
 func (q *Queries) GetHypervisor(ctx context.Context, id string) (Hypervisor, error) {
@@ -181,6 +187,8 @@ func (q *Queries) GetHypervisor(ctx context.Context, id string) (Hypervisor, err
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientID,
+		&i.ClientSecret,
 	)
 	return i, err
 }
@@ -401,7 +409,7 @@ func (q *Queries) ListHostsForVMMatch(ctx context.Context) ([]ListHostsForVMMatc
 }
 
 const listHypervisors = `-- name: ListHypervisors :many
-SELECT id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at FROM hypervisors ORDER BY name, id
+SELECT id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at, client_id, client_secret FROM hypervisors ORDER BY name, id
 `
 
 func (q *Queries) ListHypervisors(ctx context.Context) ([]Hypervisor, error) {
@@ -425,6 +433,8 @@ func (q *Queries) ListHypervisors(ctx context.Context) ([]Hypervisor, error) {
 			&i.LastError,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ClientID,
+			&i.ClientSecret,
 		); err != nil {
 			return nil, err
 		}
@@ -551,9 +561,9 @@ func (q *Queries) SetMatchedHostVM(ctx context.Context, arg SetMatchedHostVMPara
 
 const updateHypervisor = `-- name: UpdateHypervisor :one
 UPDATE hypervisors
-SET name = $2, url = $3, username = $4, secret = $5, cert_fingerprint = $6, updated_at = NOW()
+SET name = $2, url = $3, username = $4, secret = $5, cert_fingerprint = $6, client_id = $7, client_secret = $8, updated_at = NOW()
 WHERE id = $1
-RETURNING id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at
+RETURNING id, name, kind, url, username, secret, cert_fingerprint, last_checked_at, last_error, created_at, updated_at, client_id, client_secret
 `
 
 type UpdateHypervisorParams struct {
@@ -563,6 +573,8 @@ type UpdateHypervisorParams struct {
 	Username        string `json:"username"`
 	Secret          string `json:"secret"`
 	CertFingerprint string `json:"cert_fingerprint"`
+	ClientID        string `json:"client_id"`
+	ClientSecret    string `json:"client_secret"`
 }
 
 func (q *Queries) UpdateHypervisor(ctx context.Context, arg UpdateHypervisorParams) (Hypervisor, error) {
@@ -573,6 +585,8 @@ func (q *Queries) UpdateHypervisor(ctx context.Context, arg UpdateHypervisorPara
 		arg.Username,
 		arg.Secret,
 		arg.CertFingerprint,
+		arg.ClientID,
+		arg.ClientSecret,
 	)
 	var i Hypervisor
 	err := row.Scan(
@@ -587,6 +601,8 @@ func (q *Queries) UpdateHypervisor(ctx context.Context, arg UpdateHypervisorPara
 		&i.LastError,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClientID,
+		&i.ClientSecret,
 	)
 	return i, err
 }

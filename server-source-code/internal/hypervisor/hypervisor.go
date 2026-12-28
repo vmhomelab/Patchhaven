@@ -1,4 +1,4 @@
-// Package hypervisor creates and deletes VM snapshots on Proxmox VE and VMware vSphere.
+// Package hypervisor creates and deletes VM snapshots on Proxmox VE, VMware vSphere and at Contabo.
 package hypervisor
 
 import (
@@ -22,6 +22,7 @@ import (
 const (
 	KindProxmox = "proxmox"
 	KindVSphere = "vsphere"
+	KindContabo = "contabo"
 )
 
 const requestTimeout = 30 * time.Second
@@ -75,8 +76,11 @@ type Client interface {
 type Config struct {
 	Kind     string
 	URL      string
-	Username string // the token ID on Proxmox
+	Username string // the token ID on Proxmox, the API user at Contabo
 	Secret   string
+	// ClientID and ClientSecret are only for Contabo.
+	ClientID     string
+	ClientSecret string
 	// Fingerprint pins the certificate by its SHA-256 hash. Without one it must be valid.
 	Fingerprint string
 }
@@ -114,7 +118,7 @@ func NormalizeURL(kind, raw string) (string, error) {
 	return base, nil
 }
 
-// Connect opens a connection. vSphere signs in at once, Proxmox with every request.
+// Connect opens a connection. vSphere signs in at once, the others with the first request.
 func Connect(ctx context.Context, cfg Config) (Client, error) {
 	u, err := url.Parse(cfg.URL)
 	if err != nil {
@@ -125,6 +129,8 @@ func Connect(ctx context.Context, cfg Config) (Client, error) {
 		return newProxmox(cfg, u), nil
 	case KindVSphere:
 		return newVSphere(ctx, cfg, u)
+	case KindContabo:
+		return newContabo(cfg, u), nil
 	}
 	return nil, fmt.Errorf("unknown kind of hypervisor %q", cfg.Kind)
 }

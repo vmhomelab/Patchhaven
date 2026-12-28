@@ -137,10 +137,10 @@ const SnapshotsTab = () => {
 	return (
 		<div className="mt-4 space-y-4">
 			<p className="text-sm text-secondary-600 dark:text-secondary-400 max-w-3xl">
-				Patchhaven can take a snapshot of a VM on Proxmox VE or VMware vSphere
-				before it patches the host, and delete it some days later. Choose this
-				when you patch a host or in a schedule. To roll back, use the interface
-				of the server.
+				Patchhaven can take a snapshot of a VM on Proxmox VE, VMware vSphere or
+				at Contabo before it patches the host, and delete it some days later.
+				Choose this when you patch a host or in a schedule. To roll back, use
+				the interface of the server or provider.
 			</p>
 			{error && <Problem>{formatError(error)}</Problem>}
 

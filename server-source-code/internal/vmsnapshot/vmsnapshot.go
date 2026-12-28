@@ -51,22 +51,24 @@ const (
 )
 
 var (
-	errNoHypervisor = errors.New("no connection to a Proxmox or vSphere server is set up")
+	errNoHypervisor = errors.New("no connection to Proxmox, vSphere or Contabo is set up")
 	errNoVM         = errors.New("no VM was found for this host. Assign it under Patching > Snapshots")
 )
 
 // Service talks to the hypervisors of a database.
 type Service struct {
+	// Dial opens a connection. Tests replace it.
+	Dial func(context.Context, hypervisor.Config) (hypervisor.Client, error)
+
 	enc     *util.Encryption
 	log     *slog.Logger
 	now     func() time.Time
-	connect func(context.Context, hypervisor.Config) (hypervisor.Client, error)
 	matches singleflight.Group
 }
 
 // New creates the service.
 func New(enc *util.Encryption, log *slog.Logger) *Service {
-	return &Service{enc: enc, log: log, now: time.Now, connect: hypervisor.Connect}
+	return &Service{enc: enc, log: log, now: time.Now, Dial: hypervisor.Connect}
 }
 
 // Connect opens the saved connection to a hypervisor.
@@ -78,7 +80,16 @@ func (s *Service) Connect(ctx context.Context, h db.Hypervisor) (hypervisor.Clie
 	if err != nil {
 		return nil, errors.New("the secret of the connection could not be decrypted. Enter it again")
 	}
-	return s.connect(ctx, hypervisor.Config{Kind: h.Kind, URL: h.Url, Username: h.Username, Secret: secret, Fingerprint: h.CertFingerprint})
+	var clientSecret string
+	if h.ClientSecret != "" {
+		if clientSecret, err = s.enc.Decrypt(h.ClientSecret); err != nil {
+			return nil, errors.New("the client secret of the connection could not be decrypted. Enter it again")
+		}
+	}
+	return s.Dial(ctx, hypervisor.Config{
+		Kind: h.Kind, URL: h.Url, Username: h.Username, Secret: secret, Fingerprint: h.CertFingerprint,
+		ClientID: h.ClientID, ClientSecret: clientSecret,
+	})
 }
 
 // ListVMs lists the VMs of a hypervisor and notes whether that worked.
@@ -306,7 +317,7 @@ func (s *Service) begin(ctx context.Context, d *database.DB, run *db.GetPatchRun
 	defer t.client.Close()
 	keep := time.Duration(*run.SnapshotKeepDays) * 24 * time.Hour
 	p.HypervisorID, p.VmRef, p.VmName = &t.hypervisorID, t.vm.Ref, t.vm.Name
-	// Proxmox allows 40 characters, letters, digits, - and _.
+	// Contabo allows 30 characters, letters, digits, spaces and -. Proxmox needs a letter first.
 	p.Name = "patchmon-" + now.UTC().Format("20060102-1504") + "-" + strings.ReplaceAll(run.ID, "-", "")[:6]
 	p.Status, p.DeleteAfter = StatusCreating, pgtime.From(now.Add(keep))
 	// Saved first, so that no snapshot exists that Patchhaven does not know of.

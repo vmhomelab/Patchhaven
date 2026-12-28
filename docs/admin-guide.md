@@ -1983,7 +1983,7 @@ The wizard has a fixed six-step sequence, but it auto-skips steps that have no d
 
 The first step you see also offers [scripts before and after patching](#patch-scripts), if any exist and your role has `can_run_scripts`.
 
-It also offers a [snapshot of the VM before patching](#vm-snapshots), once a connection to a Proxmox VE or vSphere server is set up.
+It also offers a [snapshot of the VM before patching](#vm-snapshots), once a connection to Proxmox VE, vSphere or Contabo is set up.
 
 Navigation is forward-only through the wizard; the **Back** button steps through enabled steps and skips the hidden ones.
 
@@ -2309,7 +2309,7 @@ The scripts of a run and their output are shown on the page of the run. Creating
 
 ### Snapshots Before Patching
 
-Patchhaven can take a snapshot of a VM before it patches the host in it, and delete the snapshot some days later. It supports VMs and LXC containers on **Proxmox VE** and VMs on **VMware vSphere** (vCenter or a single ESXi host). Agents need no update for this.
+Patchhaven can take a snapshot of a VM before it patches the host in it, and delete the snapshot some days later. It supports VMs and LXC containers on **Proxmox VE** and VMs on **VMware vSphere** (vCenter or a single ESXi host) and VPS at **Contabo**. Agents need no update for this.
 
 **1. Create an account for Patchhaven.**
 
@@ -2324,7 +2324,9 @@ pveum user token add patchmon@pve snapshots -privsep 0
 
 On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API.
 
-**2. Add the connection** under **Patching → Snapshots** (needs `can_manage_settings`). Patchhaven signs in before it saves. If the server has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Patchhaven then only accepts this certificate, so confirm the new one here after the certificate is renewed. The Patchhaven server must be able to reach the address. Add a Proxmox cluster only once.
+At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
+
+**2. Add the connection** under **Patching → Snapshots** (needs `can_manage_settings`). Patchhaven signs in before it saves. If the server has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Patchhaven then only accepts this certificate, so confirm the new one here after the certificate is renewed. The Patchhaven server must be able to reach the address; for Contabo these are `api.contabo.com` and `auth.contabo.com` on port 443. Add a Proxmox cluster only once.
 
 **3. Check which VM each host runs in.** Patchhaven finds it by the MAC address the agent reports. Where that does not work, for example because two VMs have the same address, choose the VM by hand (needs `can_manage_hosts`).
 
@@ -2337,8 +2339,9 @@ On vSphere, create a role with the privileges **Virtual machine → Snapshot man
 | The snapshot cannot be deleted | Patchhaven tries again every hour and shows the reason under **Patching → Snapshots** |
 
 - **A snapshot is not a backup.** It lies on the same storage as the VM and grows while it exists. Leave enough free space, and do not keep it longer than you need.
-- **To roll back**, use the interface of Proxmox or vSphere. Everything the VM has written since the snapshot is lost.
+- **To roll back**, use the interface of Proxmox, vSphere or Contabo. Everything the VM has written since the snapshot is lost.
 - Snapshots do not contain the memory of the VM. After a rollback it is switched off or starts as after a power failure.
+- **At Contabo the plan limits how many snapshots a VPS can have**, and your own ones count too. If there is no room for another, the snapshot fails. Do not keep snapshots longer than the time between two patch runs. Contabo itself deletes snapshots after 30 days, and rolling back to one deletes all newer ones.
 - On Proxmox VE the storage must support snapshots, for example ZFS, LVM-thin, Ceph or qcow2 files. Containers with bind mounts cannot be snapshotted.
 - Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
 - If you delete a connection, its snapshots stay on the server, and you have to delete them there.

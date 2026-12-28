@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor/contabotest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor/proxmoxtest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
@@ -15,6 +17,11 @@ import (
 )
 
 func newVMSnapshotFixture(t *testing.T) (*patchScriptFixture, *proxmoxtest.Server) {
+	f, _ := newVMSnapshotHandler(t)
+	return f, proxmoxtest.New(t, map[int]*proxmoxtest.Guest{100: {Node: "pve", Type: "qemu", Name: "web", MAC: "BC:24:11:00:00:01"}})
+}
+
+func newVMSnapshotHandler(t *testing.T) (*patchScriptFixture, *VMSnapshotsHandler) {
 	t.Setenv("SESSION_SECRET", "test")
 	f := newPatchScriptFixture(t)
 	perms := store.NewPermissionsStore(f.d)
@@ -36,7 +43,7 @@ func newVMSnapshotFixture(t *testing.T) (*patchScriptFixture, *proxmoxtest.Serve
 	f.router.Delete("/host-vms/{hostId}", h.ResetHostVM)
 	f.router.Get("/snapshots", h.ListSnapshots)
 	f.router.Delete("/snapshots/{id}", h.DeleteSnapshot)
-	return f, proxmoxtest.New(t, map[int]*proxmoxtest.Guest{100: {Node: "pve", Type: "qemu", Name: "web", MAC: "BC:24:11:00:00:01"}})
+	return f, h
 }
 
 func (f *patchScriptFixture) want(status int, method, path, as string, body any) map[string]any {
@@ -83,6 +90,51 @@ func TestHypervisorConnection(t *testing.T) {
 	}
 	f.want(http.StatusNoContent, "DELETE", path, "boss", nil)
 	f.want(http.StatusNotFound, "DELETE", path, "boss", nil)
+}
+
+func TestContaboConnection(t *testing.T) {
+	f, h := newVMSnapshotHandler(t)
+	srv := contabotest.New(t, &contabotest.Instance{ID: 1, DisplayName: "vps"})
+	trusted := true
+	h.snapshots.Dial = func(ctx context.Context, cfg hypervisor.Config) (hypervisor.Client, error) {
+		if cfg.URL != hypervisor.ContaboURL || cfg.Fingerprint != "" {
+			t.Errorf("connects to %q, certificate %q", cfg.URL, cfg.Fingerprint)
+		}
+		cfg.URL = srv.URL
+		if trusted {
+			cfg.Fingerprint = srv.Fingerprint()
+		}
+		return hypervisor.Connect(ctx, cfg)
+	}
+	body := map[string]any{
+		"name": "VPS", "kind": "contabo", "url": "https://evil.example.com", "cert_fingerprint": strings.Repeat("a", 64),
+		"username": contabotest.Username, "secret": contabotest.Password, "client_id": contabotest.ClientID, "client_secret": "",
+	}
+	f.want(http.StatusBadRequest, "POST", "/hypervisors", "boss", body)
+	body["client_secret"] = contabotest.ClientSecret
+	// Nobody may confirm a wrong certificate of Contabo.
+	trusted = false
+	f.want(http.StatusBadGateway, "POST", "/hypervisors", "boss", body)
+	trusted = true
+	created := f.want(http.StatusCreated, "POST", "/hypervisors", "boss", body)
+	if created["url"] != hypervisor.ContaboURL || created["client_id"] != contabotest.ClientID || created["client_secret"] != nil {
+		t.Errorf("created = %v", created)
+	}
+	var stored string
+	if err := f.d.RawQueryRow(context.Background(), `SELECT client_secret || secret FROM hypervisors`).Scan(&stored); err != nil ||
+		strings.Contains(stored, contabotest.ClientSecret) || strings.Contains(stored, contabotest.Password) {
+		t.Errorf("stored secrets = %q, %v", stored, err)
+	}
+	path := "/hypervisors/" + created["id"].(string)
+	body["name"], body["secret"], body["client_secret"] = "Contabo", "", ""
+	if out := f.want(http.StatusOK, "PUT", path, "boss", body); out["name"] != "Contabo" {
+		t.Errorf("updated = %v", out)
+	}
+	// Only one of the two secrets is new.
+	body["client_secret"] = "wrong"
+	f.want(http.StatusBadGateway, "PUT", path, "boss", body)
+	body["client_id"] = "INT-2"
+	f.want(http.StatusBadRequest, "PUT", path, "boss", body)
 }
 
 func TestHypervisorRequestIsChecked(t *testing.T) {

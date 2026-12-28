@@ -27,6 +27,7 @@ const PVE = {
 	url: "https://pve.lan:8006",
 	username: "patchmon@pve!snapshots",
 	cert_fingerprint: "ab".repeat(32),
+	client_id: "",
 	snapshot_count: 1,
 };
 
@@ -110,9 +111,39 @@ describe("SnapshotsTab", () => {
 				username: "patchmon@pve!snapshots",
 				secret: "secret",
 				cert_fingerprint: fingerprint,
+				client_id: "",
+				client_secret: "",
 			}),
 		);
 		await waitFor(() => expect(patchingAPI.matchHostVms).toHaveBeenCalled());
+	});
+
+	it("adds a connection to Contabo without asking for an address", async () => {
+		const create = vi
+			.spyOn(patchingAPI, "createHypervisor")
+			.mockResolvedValue({});
+		renderTab();
+		fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Contabo" }));
+		expect(screen.queryByLabelText("Address")).toBeNull();
+		fill("Name", "VPS");
+		fill("Client ID", "INT-1");
+		fill("Client secret", "one");
+		fill("API user", "me@example.com");
+		fill("API password", "two");
+		fireEvent.click(screen.getByRole("button", { name: "Connect and save" }));
+		await waitFor(() =>
+			expect(create).toHaveBeenCalledWith(
+				expect.objectContaining({
+					name: "VPS",
+					kind: "contabo",
+					username: "me@example.com",
+					secret: "two",
+					client_id: "INT-1",
+					client_secret: "one",
+				}),
+			),
+		);
 	});
 
 	it("asks for the secret again when the address changes", async () => {

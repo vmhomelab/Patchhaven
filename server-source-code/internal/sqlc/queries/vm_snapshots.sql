@@ -5,13 +5,13 @@ SELECT * FROM hypervisors ORDER BY name, id;
 SELECT * FROM hypervisors WHERE id = $1;
 
 -- name: CreateHypervisor :one
-INSERT INTO hypervisors (id, name, kind, url, username, secret, cert_fingerprint)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO hypervisors (id, name, kind, url, username, secret, cert_fingerprint, client_id, client_secret)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: UpdateHypervisor :one
 UPDATE hypervisors
-SET name = $2, url = $3, username = $4, secret = $5, cert_fingerprint = $6, updated_at = NOW()
+SET name = $2, url = $3, username = $4, secret = $5, cert_fingerprint = $6, client_id = $7, client_secret = $8, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 

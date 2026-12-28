@@ -24,6 +24,14 @@ export const KINDS = {
 		secret: "Password",
 		hint: "The account needs to see the VMs and the privileges to create and remove snapshots. Enter the vCenter, or a single ESXi host. The free ESXi license does not allow snapshots through the API.",
 	},
+	contabo: {
+		label: "Contabo",
+		clientId: true,
+		username: "API user",
+		usernameExample: "you@example.com",
+		secret: "API password",
+		hint: "You find all four values in the Contabo Customer Control Panel under API. Contabo offers snapshots only for some products, and the plan limits how many a VPS can have.",
+	},
 };
 
 const groupHex = (hex) => hex.toUpperCase().match(/../g).join(":");
@@ -38,6 +46,8 @@ const HypervisorModal = ({ hypervisor, onClose }) => {
 		username: hypervisor?.username ?? "",
 		secret: "",
 		cert_fingerprint: hypervisor?.cert_fingerprint ?? "",
+		client_id: hypervisor?.client_id ?? "",
+		client_secret: "",
 	}));
 	const [certificate, setCertificate] = useState(null);
 	const [trusted, setTrusted] = useState(false);
@@ -46,7 +56,8 @@ const HypervisorModal = ({ hypervisor, onClose }) => {
 	const secretNeeded =
 		!hypervisor ||
 		form.url !== hypervisor.url ||
-		form.username !== hypervisor.username;
+		form.username !== hypervisor.username ||
+		form.client_id !== hypervisor.client_id;
 
 	const changeUrl = (url) => {
 		// Another server has another certificate.
@@ -131,7 +142,11 @@ const HypervisorModal = ({ hypervisor, onClose }) => {
 										key={id}
 										type="button"
 										aria-pressed={form.kind === id}
-										onClick={() => change({ kind: id })}
+										onClick={() => {
+											setCertificate(null);
+											setTrusted(false);
+											change({ kind: id });
+										}}
 										className={`text-sm ${form.kind === id ? "btn-primary" : "btn-outline"}`}
 									>
 										{label}
@@ -154,17 +169,46 @@ const HypervisorModal = ({ hypervisor, onClose }) => {
 								className="input w-full mt-1"
 							/>
 						</label>
-						<label className="block text-sm font-medium text-secondary-700 dark:text-white">
-							Address
-							<input
-								type="text"
-								value={form.url}
-								onChange={(e) => changeUrl(e.target.value)}
-								required
-								placeholder={kind.url}
-								className="input w-full mt-1"
-							/>
-						</label>
+						{kind.url && (
+							<label className="block text-sm font-medium text-secondary-700 dark:text-white">
+								Address
+								<input
+									type="text"
+									value={form.url}
+									onChange={(e) => changeUrl(e.target.value)}
+									required
+									placeholder={kind.url}
+									className="input w-full mt-1"
+								/>
+							</label>
+						)}
+						{kind.clientId && (
+							<>
+								<label className="block text-sm font-medium text-secondary-700 dark:text-white">
+									Client ID
+									<input
+										type="text"
+										value={form.client_id}
+										onChange={(e) => change({ client_id: e.target.value })}
+										required
+										autoComplete="off"
+										className="input w-full mt-1"
+									/>
+								</label>
+								<label className="block text-sm font-medium text-secondary-700 dark:text-white">
+									Client secret
+									<input
+										type="password"
+										value={form.client_secret}
+										onChange={(e) => change({ client_secret: e.target.value })}
+										required={secretNeeded}
+										autoComplete="new-password"
+										placeholder={secretNeeded ? "" : "Unchanged"}
+										className="input w-full mt-1"
+									/>
+								</label>
+							</>
+						)}
 						<label className="block text-sm font-medium text-secondary-700 dark:text-white">
 							{kind.username}
 							<input

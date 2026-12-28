@@ -11,6 +11,7 @@ import (
 
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor/contabotest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor/proxmoxtest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
@@ -121,7 +122,7 @@ func TestSnapshotIsTakenAndDeletedLater(t *testing.T) {
 	f.pve.Hold = false
 	f.prepare(run, Done, "")
 	f.prepare(run, Done, "")
-	if got := f.pve.Guests[100].Snapshots; len(got) != 1 || got[0] != f.snapshot(run).Name || len(got[0]) > 40 {
+	if got := f.pve.Guests[100].Snapshots; len(got) != 1 || got[0] != f.snapshot(run).Name || len(got[0]) > 30 {
 		t.Fatalf("snapshots = %v", got)
 	}
 	// Someone's own snapshot stays.
@@ -205,7 +206,7 @@ func TestSnapshotFails(t *testing.T) {
 	run = f.run(f.host("db", "BC:24:11:00:00:02"))
 	f.prepare(run, Failed, "Not every connection works: pve:")
 	f.exec(`DELETE FROM hypervisors`)
-	f.prepare(f.run(f.host("x", "BC:24:11:00:00:09")), Failed, "No connection to a Proxmox or vSphere server")
+	f.prepare(f.run(f.host("x", "BC:24:11:00:00:09")), Failed, "No connection to Proxmox, vSphere or Contabo")
 }
 
 func TestFailedDeletionIsTriedAgain(t *testing.T) {
@@ -301,4 +302,42 @@ func TestStaleAssignmentIsNotUsed(t *testing.T) {
 	if len(f.pve.Guests[100].Snapshots) != 0 || len(f.pve.Guests[105].Snapshots) != 1 {
 		t.Errorf("wrong VM: %v, %v", f.pve.Guests[100].Snapshots, f.pve.Guests[105].Snapshots)
 	}
+}
+
+func TestSnapshotAtContabo(t *testing.T) {
+	f := newFixture(t)
+	srv := contabotest.New(t, &contabotest.Instance{ID: 4711, DisplayName: "vps", MAC: "00:50:56:00:00:01"})
+	encrypt := func(secret string) string {
+		out, err := f.s.enc.Encrypt(secret)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if _, err := f.d.Queries.CreateHypervisor(context.Background(), db.CreateHypervisorParams{
+		ID: "contabo", Name: "Contabo", Kind: "contabo", Url: srv.URL, Username: contabotest.Username, Secret: encrypt(contabotest.Password),
+		CertFingerprint: srv.Fingerprint(), ClientID: contabotest.ClientID, ClientSecret: encrypt(contabotest.ClientSecret),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run := f.run(f.host("vps", "00:50:56:00:00:01"))
+	srv.Hold = true
+	f.prepare(run, Waiting, "")
+	f.prepare(run, Waiting, "")
+	srv.Hold = false
+	f.prepare(run, Done, "")
+	if s := srv.Instances[0].Snapshots; len(s) != 1 || s[0].Name != f.snapshot(run).Name {
+		t.Fatalf("snapshots = %+v", s)
+	}
+	f.finish(run, "completed")
+	f.now = f.now.Add(4 * 24 * time.Hour)
+	f.tend()
+	f.tend()
+	if s := f.snapshot(run); s.Status != StatusDeleted || len(srv.Instances[0].Snapshots) != 0 {
+		t.Errorf("snapshot = %+v, left = %+v", s, srv.Instances[0].Snapshots)
+	}
+
+	srv.Limit = 0
+	run = f.run(f.host("vps2", "00:50:56:00:00:01"))
+	f.prepare(run, Failed, "Too many snapshots")
 }
