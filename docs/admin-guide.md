@@ -84,6 +84,7 @@ Patchhaven uses a lightweight agent model:
 | **TOTP 2FA** | Time-based one-time password two-factor authentication |
 | **Auto-Enrollment** | Automatic agent enrollment for Proxmox LXC containers |
 | **API** | REST API with JWT authentication under `/api/v1` |
+| **Prometheus and Grafana** | Pending updates, needed restarts and disk space per host as [metrics](api-integrations-guide.md#prometheus-and-grafana), with a ready-made Grafana dashboard |
 | **Rate Limiting** | Configurable rate limits for general, auth, and agent endpoints |
 
 ---
@@ -186,7 +187,7 @@ Some items only appear depending on your deployment or your edition. For example
 | Host Groups | `/settings/host-groups` | Organise hosts into groups for policy and visibility | `can_manage_settings` |
 | Agent Updates | `/settings/agent-config` | Global auto-update behaviour, update interval | `can_manage_settings` |
 | Agent Version | `/settings/agent-version` | Check and manage bundled agent binary versions | `can_manage_settings` |
-| API integrations | `/settings/integrations` | Auto-enrolment tokens, Proxmox LXC, getHomepage, etc. | `can_manage_settings` |
+| API integrations | `/settings/integrations` | Auto-enrolment tokens, Proxmox LXC, getHomepage, Prometheus, etc. | `can_manage_settings` |
 | AI Terminal | `/settings/ai-terminal` | Configure AI provider for SSH terminal assist (Max tier) | `can_manage_settings` + `ai` module |
 | Server URL | `/settings/server-url` | Protocol, host, and port agents use to connect back | `can_manage_settings` |
 | Environment | `/settings/environment` | Read and edit server environment variables from the UI | `can_manage_settings` |
@@ -306,7 +307,7 @@ See Managing the Patchhaven Agent for how agents consume this information.
 Auto-enrolment tokens and per-integration API credentials:
 
 - **Auto-enrolment tokens**: one-shot or long-lived tokens that let enrolment scripts register new hosts without a human in the loop. Each token can be scoped to specific host groups and flagged for integrations like Proxmox LXC or getHomepage.
-- **Integration-type tokens**: the scoped token model used by the integration `/api/*` routes, including `gethomepage` for the dashboard widget.
+- **Integration-type tokens**: the scoped token model used by the integration `/api/*` routes, including `gethomepage` for the dashboard widget and `prometheus` for the read-only metrics.
 
 #### AI Terminal
 

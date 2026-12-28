@@ -16,6 +16,7 @@ This guide covers Patchhaven's third-party integrations (Discord, gethomepage, A
 - [Chapter 5: Deploying the Windows Agent with Microsoft Intune](#deploying-the-windows-agent-with-microsoft-intune)
 - [Chapter 6: Auto-Enrollment API Documentation](#auto-enrolment-api-docs)
 - [Chapter 7: Integration API Documentation](#integration-api-documentation)
+- [Chapter 8: Prometheus and Grafana](#prometheus-and-grafana)
 
 ---
 
@@ -5334,3 +5335,96 @@ If issues persist:
 1. Check Patchhaven server logs for detailed error information
 2. Use the built-in [Swagger UI](#interactive-api-reference-swagger) to test endpoints interactively
 3. Search or create an issue at [github.com/vmhomelab/Patchhaven](https://github.com/vmhomelab/Patchhaven/issues)
+
+---
+
+<a id="prometheus-and-grafana"></a>
+
+## Chapter 8: Prometheus and Grafana
+
+Patchhaven offers pending updates, needed restarts and disk space per host as Prometheus metrics. A ready-made Grafana dashboard is included.
+
+### Setup
+
+1. Go to **Settings → Integrations → Prometheus** and click **New API Key**. You need `can_manage_settings`. **Allowed IP Addresses** can limit the key to your Prometheus server.
+2. Copy the job from the success dialog into `prometheus.yml`. If the file already has a `scrape_configs:` section, add only the job below it. The secret is shown only once.
+
+   ```yaml
+   scrape_configs:
+     - job_name: patchhaven
+       scheme: https
+       metrics_path: /api/v1/prometheus/metrics
+       scrape_interval: 1m
+       basic_auth:
+         username: YOUR_API_KEY
+         password: YOUR_API_SECRET
+       static_configs:
+         - targets: ["patchmon.example.com"]
+   ```
+
+3. Reload Prometheus. The target should show as **UP** under **Status → Target health**.
+4. On the same Patchhaven tab, download the **Grafana dashboard**. In Grafana, open **Dashboards → New → Import**, upload the file and pick your Prometheus data source at the top of the dashboard.
+
+The key can only read metrics. It cannot enrol hosts or use the other APIs.
+
+### Metrics
+
+Every host metric has the labels `host_id` and `host` (the friendly name).
+
+| Metric | Meaning |
+|--------|---------|
+| `patchhaven_hosts` | Number of hosts |
+| `patchhaven_host_info` | Always 1, with `hostname`, `ip`, `os_type`, `os_version` and `agent_version` as labels |
+| `patchhaven_host_group_info` | Always 1, one series per host and `group` |
+| `patchhaven_host_reporting` | 1 if the host reported within the last two update intervals, otherwise 0 |
+| `patchhaven_host_last_report_timestamp_seconds` | Unix time of the last report |
+| `patchhaven_host_installed_packages` | Installed packages |
+| `patchhaven_host_pending_updates` | Pending updates, security updates included |
+| `patchhaven_host_pending_security_updates` | Pending security updates |
+| `patchhaven_host_reboot_required` | 1 if the host needs a restart, otherwise 0 |
+| `patchhaven_host_disk_size_bytes` | Size per volume, with `device` and `mountpoint` as labels |
+| `patchhaven_host_disk_used_bytes` | Used space per volume |
+| `patchhaven_host_disk_free_bytes` | Free space per volume |
+| `patchhaven_host_disk_used_ratio` | Used share per volume, from 0 to 1 |
+
+- Values that Patchhaven does not know yet are left out. A new host without a report has no `patchhaven_host_pending_updates`, not 0.
+- When a host stops reporting, its last known values stay. Check `patchhaven_host_reporting` as well.
+- Read-only volumes such as CD-ROMs are left out.
+- The values change when an agent reports, so scraping more often than once a minute brings nothing.
+
+### Example alert rules
+
+```yaml
+groups:
+  - name: patchhaven
+    rules:
+      - alert: SecurityUpdatesPending
+        expr: patchhaven_host_pending_security_updates > 0
+        for: 3d
+        annotations:
+          summary: "{{ $labels.host }} has had security updates pending for 3 days"
+      - alert: RestartNeeded
+        expr: patchhaven_host_reboot_required == 1
+        for: 7d
+        annotations:
+          summary: "{{ $labels.host }} has needed a restart for 7 days"
+      - alert: VolumeAlmostFull
+        expr: patchhaven_host_disk_used_ratio > 0.9
+        for: 1h
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.host }} is {{ $value | humanizePercentage }} full"
+```
+
+To limit a query to one host group:
+
+```promql
+patchhaven_host_pending_updates and on (host_id) patchhaven_host_group_info{group="Production"}
+```
+
+### Troubleshooting
+
+| Error in Prometheus | Cause |
+|---------------------|-------|
+| `401 Unauthorized` | Key or secret is wrong, the key is disabled or expired, or it was created on another tab |
+| `403 Forbidden` | The address of the Prometheus server is not in **Allowed IP Addresses** |
+| `received unsupported Content-Type "text/html"` | The path is wrong or the server is older than this feature |

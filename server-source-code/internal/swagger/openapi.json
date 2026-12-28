@@ -60,6 +60,10 @@
 			"description": "Widget statistics for GetHomepage dashboard (Basic Auth, integration_type gethomepage)"
 		},
 		{
+			"name": "Prometheus",
+			"description": "Metrics per host in the Prometheus text format (Basic Auth, integration_type prometheus)"
+		},
+		{
 			"name": "Agent / Install",
 			"description": "Agent installation and lifecycle (X-API-ID, X-API-KEY)"
 		},
@@ -822,6 +826,39 @@
 						"content": {
 							"application/json": {
 								"example": { "error": "Internal Server Error" }
+							}
+						}
+					}
+				}
+			}
+		},
+		"/prometheus/metrics": {
+			"get": {
+				"tags": ["Prometheus"],
+				"summary": "Get metrics for Prometheus",
+				"description": "Returns pending updates, needed restarts and disk space per host. Requires Basic Auth with Prometheus credentials.",
+				"security": [{ "basicAuth": [] }],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"text/plain": {
+								"schema": { "type": "string" },
+								"example": "# HELP patchhaven_hosts Number of hosts in Patchhaven.\n# TYPE patchhaven_hosts gauge\npatchhaven_hosts 42\n"
+							}
+						}
+					},
+					"401": {
+						"description": "Unauthorized",
+						"content": {
+							"application/json": { "example": { "error": "Invalid API key" } }
+						}
+					},
+					"403": {
+						"description": "Forbidden",
+						"content": {
+							"application/json": {
+								"example": { "error": "IP address not allowed" }
 							}
 						}
 					}

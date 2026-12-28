@@ -88,7 +88,7 @@ The agents update themselves from your server.
 | --- | --- |
 | [Admin guide](docs/admin-guide.md) | Working with the web UI |
 | [Operator guide](docs/operator-guide.md) | Installation, configuration, single sign-on, agents, troubleshooting |
-| [API and integrations](docs/api-integrations-guide.md) | REST API, Proxmox enrolment, Ansible, Intune, Discord, gethomepage |
+| [API and integrations](docs/api-integrations-guide.md) | REST API, Proxmox enrolment, Ansible, Intune, Discord, gethomepage, Prometheus and Grafana |
 
 ## Coming from PatchMon
 

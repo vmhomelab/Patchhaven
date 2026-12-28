@@ -6,7 +6,7 @@ Three books, one file each:
 | --- | --- |
 | [admin-guide.md](admin-guide.md) | Day-to-day usage for admins and operators in the web UI |
 | [operator-guide.md](operator-guide.md) | Install, configure, OIDC SSO, agent management, troubleshooting |
-| [api-integrations-guide.md](api-integrations-guide.md) | Discord, gethomepage, Ansible, Proxmox auto-enrollment, REST APIs |
+| [api-integrations-guide.md](api-integrations-guide.md) | Discord, gethomepage, Ansible, Proxmox auto-enrollment, REST APIs, Prometheus and Grafana |
 
 The books are read on GitHub, and the web UI links to chapters in them.
 

@@ -16,10 +16,12 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
+import PrometheusTab from "../../components/settings/PrometheusTab";
 import ModalPortal from "../../components/ui/ModalPortal";
 import { useConfirm } from "../../contexts/ConfirmContext";
 import { useToast } from "../../contexts/ToastContext";
 import api, { dashboardAPI, formatDate, settingsAPI } from "../../utils/api";
+import { buildScrapeConfig } from "../../utils/prometheusConfig";
 
 // Checkmk CSV export: format per https://docs.checkmk.com/latest/en/hosts_setup.html#import
 const CHECKMK_CSV_DELIMITER = ";";
@@ -155,6 +157,7 @@ const Integrations = () => {
 	const token_secret_id = useId();
 	const token_base64_id = useId();
 	const gethomepage_config_id = useId();
+	const prometheus_config_id = useId();
 
 	const [activeTab, setActiveTab] = useState("proxmox");
 	const [tokens, setTokens] = useState([]);
@@ -265,6 +268,8 @@ const Integrations = () => {
 			let integration_type = "proxmox-lxc";
 			if (activeTab === "gethomepage") {
 				integration_type = "gethomepage";
+			} else if (activeTab === "prometheus") {
+				integration_type = "prometheus";
 			} else if (activeTab === "proxmox") {
 				integration_type = "proxmox-lxc";
 			} else if (activeTab === "auto-enrollment-direct") {
@@ -545,6 +550,20 @@ const Integrations = () => {
 					</button>
 					<button
 						type="button"
+						onClick={() => handleTabChange("prometheus")}
+						className={`w-full flex items-center justify-between px-4 py-3 rounded-md font-medium text-sm transition-colors ${
+							activeTab === "prometheus"
+								? "bg-primary-50 dark:bg-primary-900/20 text-primary-600 dark:text-primary-400 border border-primary-200 dark:border-primary-800"
+								: "bg-secondary-50 dark:bg-secondary-700 text-secondary-700 dark:text-white border border-secondary-200 dark:border-secondary-600 hover:bg-secondary-100 dark:hover:bg-secondary-600"
+						}`}
+					>
+						<span>Prometheus</span>
+						{activeTab === "prometheus" && (
+							<CheckCircle className="h-5 w-5 text-primary-600 dark:text-primary-400" />
+						)}
+					</button>
+					<button
+						type="button"
 						onClick={() => handleTabChange("docker")}
 						className={`w-full flex items-center justify-between px-4 py-3 rounded-md font-medium text-sm transition-colors ${
 							activeTab === "docker"
@@ -575,7 +594,7 @@ const Integrations = () => {
 
 				{/* Desktop Tab Navigation */}
 				<div className="hidden md:block border-b border-secondary-200 dark:border-secondary-600">
-					<div className="flex">
+					<div className="flex flex-wrap">
 						<button
 							type="button"
 							onClick={() => handleTabChange("proxmox")}
@@ -619,6 +638,17 @@ const Integrations = () => {
 							}`}
 						>
 							GetHomepage
+						</button>
+						<button
+							type="button"
+							onClick={() => handleTabChange("prometheus")}
+							className={`px-6 py-3 text-sm font-medium ${
+								activeTab === "prometheus"
+									? "text-primary-600 dark:text-primary-400 border-b-2 border-primary-500 bg-primary-50 dark:bg-primary-900/20"
+									: "text-secondary-500 dark:text-white hover:text-secondary-700 dark:hover:text-secondary-300 hover:bg-secondary-50 dark:hover:bg-secondary-700/50"
+							}`}
+						>
+							Prometheus
 						</button>
 						<button
 							type="button"
@@ -1549,6 +1579,20 @@ const Integrations = () => {
 						</div>
 					)}
 
+					{/* Prometheus Tab */}
+					{activeTab === "prometheus" && (
+						<PrometheusTab
+							tokens={tokens}
+							loading={loading}
+							server_url={server_url}
+							copy_success={copy_success}
+							onCopy={copy_to_clipboard}
+							onCreate={() => setShowCreateModal(true)}
+							onToggle={toggle_token_active}
+							onDelete={delete_token}
+						/>
+					)}
+
 					{/* Docker Tab */}
 					{activeTab === "docker" && (
 						<div className="space-y-6">
@@ -1777,13 +1821,15 @@ const Integrations = () => {
 									<h2 className="text-lg md:text-xl font-bold text-secondary-900 dark:text-white">
 										{activeTab === "gethomepage"
 											? "Create GetHomepage API Key"
-											: activeTab === "proxmox"
-												? "Create Proxmox Token"
-												: activeTab === "auto-enrollment-direct"
-													? "Create Direct Enrollment Token"
-													: activeTab === "scoped-credentials"
-														? "Create Scoped Credential"
-														: "Create Token"}
+											: activeTab === "prometheus"
+												? "Create Prometheus API Key"
+												: activeTab === "proxmox"
+													? "Create Proxmox Token"
+													: activeTab === "auto-enrollment-direct"
+														? "Create Direct Enrollment Token"
+														: activeTab === "scoped-credentials"
+															? "Create Scoped Credential"
+															: "Create Token"}
 									</h2>
 									<button
 										type="button"
@@ -1816,13 +1862,15 @@ const Integrations = () => {
 											placeholder={
 												activeTab === "gethomepage"
 													? "e.g., GetHomepage Widget"
-													: activeTab === "proxmox"
-														? "e.g., Proxmox Production"
-														: activeTab === "auto-enrollment-direct"
-															? "e.g., Direct Enrollment Token"
-															: activeTab === "scoped-credentials"
-																? "e.g., Ansible Inventory"
-																: "e.g., Token Name"
+													: activeTab === "prometheus"
+														? "e.g., Prometheus"
+														: activeTab === "proxmox"
+															? "e.g., Proxmox Production"
+															: activeTab === "auto-enrollment-direct"
+																? "e.g., Direct Enrollment Token"
+																: activeTab === "scoped-credentials"
+																	? "e.g., Ansible Inventory"
+																	: "e.g., Token Name"
 											}
 											className="w-full px-3 py-2 border border-secondary-300 dark:border-secondary-600 rounded-md bg-white dark:bg-secondary-700 text-secondary-900 dark:text-white"
 										/>
@@ -2007,8 +2055,9 @@ const Integrations = () => {
 									<div className="flex items-center gap-2 min-w-0">
 										<CheckCircle className="h-5 w-5 md:h-6 md:w-6 text-green-600 dark:text-green-400 flex-shrink-0" />
 										<h2 className="text-base md:text-lg font-bold text-secondary-900 dark:text-white truncate">
-											{new_token.metadata?.integration_type === "gethomepage" ||
-											activeTab === "gethomepage"
+											{["gethomepage", "prometheus"].includes(
+												new_token.metadata?.integration_type ?? activeTab,
+											)
 												? "API Key Created Successfully"
 												: new_token.metadata?.integration_type === "api" ||
 														activeTab === "scoped-credentials"
@@ -2378,6 +2427,51 @@ const Integrations = () => {
 													FRIENDLY_NAME="My Server" sh
 												</code>
 											</p>
+										</div>
+									)}
+
+									{activeTab === "prometheus" && (
+										<div>
+											<div className="flex items-center justify-between mb-1">
+												<label
+													htmlFor={prometheus_config_id}
+													className="text-xs font-medium text-secondary-700 dark:text-white"
+												>
+													Job for prometheus.yml
+												</label>
+												<button
+													type="button"
+													onClick={() =>
+														copy_to_clipboard(
+															buildScrapeConfig(
+																server_url,
+																new_token.token_key,
+																new_token.token_secret,
+															),
+															"prometheus-config",
+														)
+													}
+													className="btn-primary flex items-center gap-1 px-2 py-1 text-xs"
+												>
+													{copy_success["prometheus-config"] ? (
+														<CheckCircle className="h-3 w-3" />
+													) : (
+														<Copy className="h-3 w-3" />
+													)}
+													Copy Config
+												</button>
+											</div>
+											<textarea
+												id={prometheus_config_id}
+												value={buildScrapeConfig(
+													server_url,
+													new_token.token_key,
+													new_token.token_secret,
+												)}
+												readOnly
+												rows={11}
+												className="w-full px-3 py-2 border border-secondary-300 dark:border-secondary-600 rounded-md bg-secondary-50 dark:bg-secondary-900 text-secondary-900 dark:text-white font-mono text-xs resize-none"
+											/>
 										</div>
 									)}
 

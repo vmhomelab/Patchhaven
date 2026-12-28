@@ -1,0 +1,1082 @@
+{
+	"uid": "patchhaven-hosts",
+	"title": "Patchhaven hosts",
+	"tags": ["patchhaven"],
+	"schemaVersion": 39,
+	"editable": true,
+	"refresh": "5m",
+	"time": {
+		"from": "now-7d",
+		"to": "now"
+	},
+	"timezone": "browser",
+	"templating": {
+		"list": [
+			{
+				"name": "datasource",
+				"label": "Data source",
+				"type": "datasource",
+				"query": "prometheus",
+				"current": {}
+			},
+			{
+				"name": "group",
+				"label": "Host group",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "${datasource}"
+				},
+				"query": {
+					"query": "label_values(patchhaven_host_group_info, group)",
+					"refId": "group"
+				},
+				"definition": "label_values(patchhaven_host_group_info, group)",
+				"refresh": 2,
+				"sort": 5,
+				"multi": true,
+				"includeAll": true,
+				"current": {
+					"selected": true,
+					"text": ["All"],
+					"value": ["$__all"]
+				},
+				"allValue": ".*"
+			},
+			{
+				"name": "host",
+				"label": "Host",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "${datasource}"
+				},
+				"query": {
+					"query": "label_values({__name__=~\"patchhaven_host_info|patchhaven_host_group_info\", group=~\"$group\"}, host)",
+					"refId": "host"
+				},
+				"definition": "label_values({__name__=~\"patchhaven_host_info|patchhaven_host_group_info\", group=~\"$group\"}, host)",
+				"refresh": 2,
+				"sort": 5,
+				"multi": true,
+				"includeAll": true,
+				"current": {
+					"selected": true,
+					"text": ["All"],
+					"value": ["$__all"]
+				}
+			}
+		]
+	},
+	"annotations": {
+		"list": []
+	},
+	"panels": [
+		{
+			"id": 1,
+			"type": "stat",
+			"title": "Hosts",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "count(patchhaven_host_info{host=~\"$host\"})",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "none",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 2,
+			"type": "stat",
+			"title": "Hosts not reporting",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 4,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "count(patchhaven_host_reporting{host=~\"$host\"} == 0) or vector(0)",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					},
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "value",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			},
+			"description": "Hosts that sent no report for two update intervals, or never."
+		},
+		{
+			"id": 3,
+			"type": "stat",
+			"title": "Pending updates",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 8,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sum(patchhaven_host_pending_updates{host=~\"$host\"})",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							}
+						]
+					},
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "none",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 4,
+			"type": "stat",
+			"title": "Security updates",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sum(patchhaven_host_pending_security_updates{host=~\"$host\"})",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					},
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "value",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 5,
+			"type": "stat",
+			"title": "Hosts needing a restart",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 16,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "count(patchhaven_host_reboot_required{host=~\"$host\"} == 1) or vector(0)",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							}
+						]
+					},
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "value",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 6,
+			"type": "stat",
+			"title": "Fullest volume",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 20,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max(patchhaven_host_disk_used_ratio{host=~\"$host\"})",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "text",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.8
+							},
+							{
+								"color": "red",
+								"value": 0.9
+							}
+						]
+					},
+					"unit": "percentunit",
+					"decimals": 0,
+					"noValue": "-"
+				},
+				"overrides": []
+			},
+			"options": {
+				"colorMode": "value",
+				"graphMode": "none",
+				"justifyMode": "auto",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				},
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 7,
+			"type": "table",
+			"title": "Hosts",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 4,
+				"w": 24,
+				"h": 10
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id, host, os_type, os_version) (patchhaven_host_info{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "B",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_reporting{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "C",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_pending_updates{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "D",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_pending_security_updates{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "E",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_reboot_required{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "F",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_disk_used_ratio{host=~\"$host\"})",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				},
+				{
+					"refId": "G",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "max by (host_id) (patchhaven_host_last_report_timestamp_seconds{host=~\"$host\"}) * 1000",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "palette-classic"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							}
+						]
+					},
+					"custom": {
+						"align": "auto",
+						"filterable": true
+					},
+					"noValue": "-"
+				},
+				"overrides": [
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "Reporting"
+						},
+						"properties": [
+							{
+								"id": "mappings",
+								"value": [
+									{
+										"type": "value",
+										"options": {
+											"1": {
+												"text": "Yes",
+												"color": "text",
+												"index": 0
+											},
+											"0": {
+												"text": "No",
+												"color": "red",
+												"index": 1
+											}
+										}
+									}
+								]
+							},
+							{
+								"id": "custom.cellOptions",
+								"value": {
+									"type": "color-text"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "Security updates"
+						},
+						"properties": [
+							{
+								"id": "thresholds",
+								"value": {
+									"mode": "absolute",
+									"steps": [
+										{
+											"color": "text",
+											"value": null
+										},
+										{
+											"color": "red",
+											"value": 1
+										}
+									]
+								}
+							},
+							{
+								"id": "color",
+								"value": {
+									"mode": "thresholds"
+								}
+							},
+							{
+								"id": "custom.cellOptions",
+								"value": {
+									"type": "color-text"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "Restart"
+						},
+						"properties": [
+							{
+								"id": "mappings",
+								"value": [
+									{
+										"type": "value",
+										"options": {
+											"1": {
+												"text": "Needed",
+												"color": "orange",
+												"index": 0
+											},
+											"0": {
+												"text": "No",
+												"color": "text",
+												"index": 1
+											}
+										}
+									}
+								]
+							},
+							{
+								"id": "custom.cellOptions",
+								"value": {
+									"type": "color-text"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "Fullest volume"
+						},
+						"properties": [
+							{
+								"id": "unit",
+								"value": "percentunit"
+							},
+							{
+								"id": "decimals",
+								"value": 0
+							},
+							{
+								"id": "thresholds",
+								"value": {
+									"mode": "absolute",
+									"steps": [
+										{
+											"color": "text",
+											"value": null
+										},
+										{
+											"color": "orange",
+											"value": 0.8
+										},
+										{
+											"color": "red",
+											"value": 0.9
+										}
+									]
+								}
+							},
+							{
+								"id": "color",
+								"value": {
+									"mode": "thresholds"
+								}
+							},
+							{
+								"id": "custom.cellOptions",
+								"value": {
+									"type": "color-text"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "Last report"
+						},
+						"properties": [
+							{
+								"id": "unit",
+								"value": "dateTimeFromNow"
+							}
+						]
+					}
+				]
+			},
+			"options": {
+				"showHeader": true,
+				"cellHeight": "sm",
+				"sortBy": [
+					{
+						"displayName": "Security updates",
+						"desc": true
+					}
+				]
+			},
+			"transformations": [
+				{
+					"id": "joinByField",
+					"options": {
+						"byField": "host_id",
+						"mode": "outer"
+					}
+				},
+				{
+					"id": "organize",
+					"options": {
+						"excludeByName": {
+							"host_id": true,
+							"Value #A": true,
+							"Time": true,
+							"Time 1": true,
+							"Time 2": true,
+							"Time 3": true,
+							"Time 4": true,
+							"Time 5": true,
+							"Time 6": true,
+							"Time 7": true
+						},
+						"indexByName": {
+							"host": 0,
+							"os_type": 1,
+							"os_version": 2,
+							"Value #B": 3,
+							"Value #C": 4,
+							"Value #D": 5,
+							"Value #E": 6,
+							"Value #F": 7,
+							"Value #G": 8
+						},
+						"renameByName": {
+							"host": "Host",
+							"os_type": "OS",
+							"os_version": "Version",
+							"Value #B": "Reporting",
+							"Value #C": "Pending updates",
+							"Value #D": "Security updates",
+							"Value #E": "Restart",
+							"Value #F": "Fullest volume",
+							"Value #G": "Last report"
+						}
+					}
+				}
+			]
+		},
+		{
+			"id": 8,
+			"type": "timeseries",
+			"title": "Pending updates over time",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 14,
+				"w": 12,
+				"h": 9
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sum(patchhaven_host_pending_updates{host=~\"$host\"})",
+					"legendFormat": "All updates",
+					"range": true
+				},
+				{
+					"refId": "B",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sum(patchhaven_host_pending_security_updates{host=~\"$host\"})",
+					"legendFormat": "Security updates",
+					"range": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "palette-classic"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							}
+						]
+					},
+					"custom": {
+						"drawStyle": "line",
+						"lineWidth": 2,
+						"fillOpacity": 0,
+						"showPoints": "auto",
+						"spanNulls": false
+					},
+					"min": 0,
+					"decimals": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": true,
+					"calcs": []
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 9,
+			"type": "timeseries",
+			"title": "Hosts needing a restart over time",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 14,
+				"w": 12,
+				"h": 9
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sum(patchhaven_host_reboot_required{host=~\"$host\"})",
+					"legendFormat": "Hosts needing a restart",
+					"range": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "palette-classic"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							}
+						]
+					},
+					"custom": {
+						"drawStyle": "line",
+						"lineWidth": 2,
+						"fillOpacity": 0,
+						"showPoints": "auto",
+						"spanNulls": false
+					},
+					"min": 0,
+					"decimals": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": false,
+					"calcs": []
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 10,
+			"type": "bargauge",
+			"title": "Fullest volumes",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 23,
+				"w": 12,
+				"h": 11
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "sort_desc(topk(15, patchhaven_host_disk_used_ratio{host=~\"$host\"}))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{host}} {{mountpoint}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "blue",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.8
+							},
+							{
+								"color": "red",
+								"value": 0.9
+							}
+						]
+					},
+					"unit": "percentunit",
+					"min": 0,
+					"max": 1,
+					"decimals": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"displayMode": "basic",
+				"orientation": "horizontal",
+				"showUnfilled": true,
+				"valueMode": "text",
+				"text": {
+					"titleSize": 13,
+					"valueSize": 14
+				},
+				"namePlacement": "left",
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"fields": "",
+					"values": false
+				}
+			},
+			"description": "The 15 fullest volumes. Read-only volumes are left out."
+		},
+		{
+			"id": 11,
+			"type": "timeseries",
+			"title": "Free space on the fullest volumes",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "${datasource}"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 23,
+				"w": 12,
+				"h": 11
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "${datasource}"
+					},
+					"editorMode": "code",
+					"expr": "patchhaven_host_disk_free_bytes{host=~\"$host\"} and on (host_id, device, mountpoint) topk(8, last_over_time(patchhaven_host_disk_used_ratio{host=~\"$host\"}[$__range] @ end()))",
+					"legendFormat": "{{host}} {{mountpoint}}",
+					"range": true
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"color": {
+						"mode": "palette-classic"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							}
+						]
+					},
+					"unit": "bytes",
+					"custom": {
+						"drawStyle": "line",
+						"lineWidth": 2,
+						"fillOpacity": 0,
+						"showPoints": "auto",
+						"spanNulls": false
+					},
+					"min": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "table",
+					"placement": "bottom",
+					"showLegend": true,
+					"calcs": ["lastNotNull"]
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			},
+			"description": "The 8 volumes that are fullest at the end of the time range."
+		}
+	]
+}

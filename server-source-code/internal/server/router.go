@@ -452,6 +452,10 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.Get("/health", gethomepageHandler.Health)
 		})
 
+		// Prometheus metrics (Basic Auth with auto_enrollment_tokens, integration_type "prometheus")
+		prometheusHandler := handler.NewPrometheusHandler(hostsStore)
+		r.With(middleware.ApiAuthForIntegration(autoEnrollmentStore, "prometheus", log)).Get("/prometheus/metrics", prometheusHandler.Metrics)
+
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RateLimit(redisResolver, cfgResolver, middleware.RateLimitGeneral))
 			r.Use(middleware.AuthWithSessionCheck(cfg, store.NewSessionsStore(dbProvider), cfgResolver, log))

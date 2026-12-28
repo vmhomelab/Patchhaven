@@ -417,6 +417,12 @@ func (h *AutoEnrollmentHandler) Enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The metrics key sits in a Prometheus config file and must stay read-only.
+	if tokenIntegrationType(token) == integrationTypePrometheus {
+		JSON(w, http.StatusForbidden, map[string]string{"error": "This API key cannot enroll hosts"})
+		return
+	}
+
 	if len(token.AllowedIpRanges) > 0 {
 		clientIP := clientIPFromRequest(r)
 		if !ipAllowed(clientIP, token.AllowedIpRanges) {
@@ -591,6 +597,14 @@ func (h *AutoEnrollmentHandler) agentSeen(apiID string) bool {
 	}
 	info := h.presence.Get(apiID)
 	return info.Connected || info.LastConnectedAt != nil || info.DisconnectedAt != nil
+}
+
+func tokenIntegrationType(token db.AutoEnrollmentToken) string {
+	var metadata struct {
+		IntegrationType string `json:"integration_type"`
+	}
+	_ = json.Unmarshal(token.Metadata, &metadata)
+	return metadata.IntegrationType
 }
 
 func (h *AutoEnrollmentHandler) reenrolExistingHost(ctx context.Context, w http.ResponseWriter, r *http.Request, existing *models.Host, token db.AutoEnrollmentToken, machineID string) {
