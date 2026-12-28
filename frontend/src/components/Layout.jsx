@@ -332,6 +332,7 @@ const Layout = ({ children }) => {
 							? getRequiredTier("patching_policies")
 							: null,
 					},
+					{ name: "Exclusions", href: "/patching?tab=exclusions" },
 					{ name: "Scripts", href: "/patching?tab=scripts" },
 					{ name: "Snapshots", href: "/patching?tab=snapshots" },
 				];
