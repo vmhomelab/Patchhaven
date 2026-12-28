@@ -69,6 +69,7 @@ const SettingsServerConfig = lazy(
 const EnvironmentSettings = lazy(
 	() => import("./pages/settings/EnvironmentSettings"),
 );
+const AuditLog = lazy(() => import("./pages/settings/AuditLog"));
 const AiSettings = lazy(() => import("./pages/settings/AiSettings"));
 const DiscordSettings = lazy(() => import("./pages/settings/DiscordSettings"));
 const OidcSettings = lazy(() => import("./pages/settings/OidcSettings"));
@@ -484,6 +485,14 @@ function AppRoutes() {
 							element={
 								<ProtectedRoute requirePermission="can_manage_settings">
 									<EnvironmentSettings />
+								</ProtectedRoute>
+							}
+						/>
+						<Route
+							path="audit-log"
+							element={
+								<ProtectedRoute requirePermission="can_manage_settings">
+									<AuditLog />
 								</ProtectedRoute>
 							}
 						/>

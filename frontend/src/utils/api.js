@@ -314,6 +314,12 @@ export const settingsAPI = {
 		api.patch(`/settings/environment/${key}`, { value }),
 };
 
+// Audit log API
+export const auditLogAPI = {
+	list: (params) => api.get("/audit-logs", { params }),
+	filters: () => api.get("/audit-logs/filters"),
+};
+
 // Community links API (public - used in nav, login, wizard)
 export const communityAPI = {
 	getLinks: () => api.get("/community/links").then((res) => res.data),

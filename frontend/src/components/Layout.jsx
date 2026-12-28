@@ -553,7 +553,6 @@ const Layout = ({ children }) => {
 		if (path === "/permissions") return "Permissions";
 		if (path === "/settings") return "Settings";
 		if (path === "/options") return "Patchhaven Options";
-		if (path === "/audit-log") return "Audit Log";
 		if (path === "/settings/profile") return "My Profile";
 		if (path.startsWith("/hosts/")) return "Host Details";
 		if (path.startsWith("/packages/")) return "Package Details";

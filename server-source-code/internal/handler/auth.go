@@ -643,6 +643,7 @@ func (h *AuthHandler) VerifyTfa(w http.ResponseWriter, r *http.Request) {
 const (
 	auditEventSSOFallbackLogin   = "sso_fallback_login"
 	auditEventSSOFallbackRefused = "sso_fallback_refused"
+	auditEventUserSignedUp       = "user_signed_up"
 )
 
 // WithAudit wires the audit_logs writer.
@@ -2036,6 +2037,7 @@ func (h *AuthHandler) Signup(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusInternalServerError, "Failed to create account")
 		return
 	}
+	h.recordAudit(r, auditEventUserSignedUp, u, true, map[string]any{"role": u.Role})
 
 	accessToken, _, err := h.issueSessionTokens(r, u, h.getJwtExpiresInSeconds(r.Context()), 7*24*3600)
 	if err != nil {

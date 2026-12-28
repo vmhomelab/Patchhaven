@@ -7,11 +7,29 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getHostFriendlyName = `-- name: GetHostFriendlyName :one
+SELECT friendly_name FROM hosts WHERE id = $1
+`
+
+func (q *Queries) GetHostFriendlyName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getHostFriendlyName, id)
+	var friendly_name string
+	err := row.Scan(&friendly_name)
+	return friendly_name, err
+}
+
 const insertAuditLog = `-- name: InsertAuditLog :exec
-INSERT INTO audit_logs (id, event, user_id, target_user_id, ip_address, user_agent, request_id, details, success, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+INSERT INTO audit_logs (id, event, user_id, target_user_id, ip_address, user_agent, request_id, details, success, user_name, target_name, created_at)
+VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9,
+    COALESCE($10::text, (SELECT u.username FROM users u WHERE u.id = $3)),
+    COALESCE($11::text, (SELECT u.username FROM users u WHERE u.id = $4)),
+    NOW()
+)
 `
 
 type InsertAuditLogParams struct {
@@ -24,6 +42,8 @@ type InsertAuditLogParams struct {
 	RequestID    *string `json:"request_id"`
 	Details      *string `json:"details"`
 	Success      bool    `json:"success"`
+	UserName     *string `json:"user_name"`
+	TargetName   *string `json:"target_name"`
 }
 
 func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error {
@@ -37,6 +57,126 @@ func (q *Queries) InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) 
 		arg.RequestID,
 		arg.Details,
 		arg.Success,
+		arg.UserName,
+		arg.TargetName,
 	)
 	return err
+}
+
+const listAuditLogEvents = `-- name: ListAuditLogEvents :many
+SELECT DISTINCT event FROM audit_logs ORDER BY event
+`
+
+func (q *Queries) ListAuditLogEvents(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAuditLogEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var event string
+		if err := rows.Scan(&event); err != nil {
+			return nil, err
+		}
+		items = append(items, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditLogUserNames = `-- name: ListAuditLogUserNames :many
+SELECT DISTINCT user_name::text FROM audit_logs WHERE user_name IS NOT NULL ORDER BY 1
+`
+
+func (q *Queries) ListAuditLogUserNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAuditLogUserNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var user_name string
+		if err := rows.Scan(&user_name); err != nil {
+			return nil, err
+		}
+		items = append(items, user_name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAuditLogs = `-- name: ListAuditLogs :many
+SELECT a.id, a.event, a.user_id, a.target_user_id, a.ip_address, a.user_agent, a.request_id, a.details, a.success, a.created_at, a.user_name, a.target_name, COUNT(*) OVER () AS total
+FROM audit_logs a
+WHERE ($1::text IS NULL OR a.user_name = $1)
+  AND ($2::text IS NULL OR a.event = $2)
+  AND ($3::timestamp IS NULL OR a.created_at >= $3)
+  AND ($4::timestamp IS NULL OR a.created_at < $4)
+  AND ($5::text IS NULL
+    OR strpos(lower(concat_ws(' ', a.user_name, a.target_name, a.ip_address, replace(a.event, '_', ' '), a.details)), lower($5)) > 0)
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $7 OFFSET $6
+`
+
+type ListAuditLogsParams struct {
+	UserName   *string          `json:"user_name"`
+	Event      *string          `json:"event"`
+	Since      pgtype.Timestamp `json:"since"`
+	Until      pgtype.Timestamp `json:"until"`
+	Search     *string          `json:"search"`
+	PageOffset int32            `json:"page_offset"`
+	PageLimit  int32            `json:"page_limit"`
+}
+
+type ListAuditLogsRow struct {
+	AuditLog AuditLog `json:"audit_log"`
+	Total    int64    `json:"total"`
+}
+
+func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error) {
+	rows, err := q.db.Query(ctx, listAuditLogs,
+		arg.UserName,
+		arg.Event,
+		arg.Since,
+		arg.Until,
+		arg.Search,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAuditLogsRow
+	for rows.Next() {
+		var i ListAuditLogsRow
+		if err := rows.Scan(
+			&i.AuditLog.ID,
+			&i.AuditLog.Event,
+			&i.AuditLog.UserID,
+			&i.AuditLog.TargetUserID,
+			&i.AuditLog.IpAddress,
+			&i.AuditLog.UserAgent,
+			&i.AuditLog.RequestID,
+			&i.AuditLog.Details,
+			&i.AuditLog.Success,
+			&i.AuditLog.CreatedAt,
+			&i.AuditLog.UserName,
+			&i.AuditLog.TargetName,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -629,7 +629,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     request_id TEXT,
     details TEXT,
     success BOOLEAN NOT NULL DEFAULT true,
-    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    user_name TEXT,
+    target_name TEXT
 );
 
 -- compliance_profiles

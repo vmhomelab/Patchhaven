@@ -78,6 +78,8 @@ type AuditLog struct {
 	Details      *string          `json:"details"`
 	Success      bool             `json:"success"`
 	CreatedAt    pgtype.Timestamp `json:"created_at"`
+	UserName     *string          `json:"user_name"`
+	TargetName   *string          `json:"target_name"`
 }
 
 type AutoEnrollmentToken struct {

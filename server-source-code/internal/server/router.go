@@ -294,6 +294,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	vmConsoleHandler := handler.NewVMConsoleHandler(dbProvider, auditLogsStore, enc, log)
 	hostServicesHandler := handler.NewHostServicesHandler(dbProvider, hostsStore, auditLogsStore, notifyEmit, log)
 	agentOptionsHandler := handler.NewAgentOptionsHandler(dbProvider, hostsStore, auditLogsStore, registry, log)
+	auditLogsHandler := handler.NewAuditLogsHandler(dbProvider, auditLogsStore, log)
 	patchScriptsHandler := handler.NewPatchScriptsHandler(dbProvider, permissionsStore, auditLogsStore, log)
 	packageExclusionsHandler := handler.NewPackageExclusionsHandler(dbProvider, auditLogsStore, log)
 	inventoryHandler := handler.NewInventoryHandler(store.NewInventoryStore(dbProvider))
@@ -441,7 +442,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequireApiScope("host", "get")).Get("/hosts/{id}/agent_queue", apiHostsHandler.GetHostAgentQueue)
 			r.With(middleware.RequireApiScope("host", "get")).Get("/hosts/{id}/notes", apiHostsHandler.GetHostNotes)
 			r.With(middleware.RequireApiScope("host", "get")).Get("/hosts/{id}/integrations", apiHostsHandler.GetHostIntegrations)
-			r.With(middleware.RequireApiScope("host", "delete")).Delete("/hosts/{id}", apiHostsHandler.DeleteHost)
+			r.With(middleware.RequireApiScope("host", "delete"), auditLogsHandler.RecordChanges).Delete("/hosts/{id}", apiHostsHandler.DeleteHost)
 		})
 
 		// GetHomepage widget API (Basic Auth with auto_enrollment_tokens, integration_type "gethomepage")
@@ -459,6 +460,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 		r.Group(func(r chi.Router) {
 			r.Use(middleware.RateLimit(redisResolver, cfgResolver, middleware.RateLimitGeneral))
 			r.Use(middleware.AuthWithSessionCheck(cfg, store.NewSessionsStore(dbProvider), cfgResolver, log))
+			r.Use(auditLogsHandler.RecordChanges)
 			// Swagger UI - JWT protected, documents integration API endpoints only
 			r.Get("/api-docs", func(w http.ResponseWriter, r *http.Request) {
 				http.Redirect(w, r, r.URL.Path+"/", http.StatusMovedPermanently)
@@ -541,6 +543,8 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/settings/env-config", settingsHandler.GetEnvConfig)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/settings/environment", settingsHandler.GetEnvironmentConfig)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Patch("/settings/environment/{key}", settingsHandler.UpdateEnvironmentConfig)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/audit-logs", auditLogsHandler.List)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/audit-logs/filters", auditLogsHandler.Filters)
 			r.Get("/settings/public", settingsHandler.GetPublic)
 			r.With(middleware.RequireAnyPermission(permissionsStore, "can_manage_hosts", "can_manage_settings")).Get("/settings/server-url/cors-check", settingsHandler.ServerURLCORSCheck)
 			r.Get("/version/current", settingsHandler.VersionCurrent(cfg.Version))

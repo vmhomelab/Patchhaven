@@ -193,6 +193,7 @@ Some items only appear depending on your deployment or your edition. For example
 | Environment | `/settings/environment` | Read and edit server environment variables from the UI | `can_manage_settings` |
 | Branding | `/settings/branding` | Upload custom logo and favicon (Plus tier) | `can_manage_settings` + `custom_branding` module |
 | Server Version | `/settings/server-version` | Show the running version; check for updates | `can_manage_settings` |
+| Audit Log | `/settings/audit-log` | See who changed what | `can_manage_settings` |
 
 Notifications, alert channels, alert settings, and patch management policies live outside the Settings area in 2.0, see [Where alerts and patch policies live](#where-alerts-and-patch-policies-live) below.
 
@@ -363,6 +364,21 @@ Logos can be PNG, JPEG or SVG, up to 5 MB. SVG files are cleaned on upload: scri
 Shows the running Patchhaven server version, the latest version on Docker Hub (checked daily by the `version-update-check` automation job, see Background jobs and automation), and a manual "Check for updates" button. It does not perform the upgrade. To upgrade, Patchhaven is a container-image swap (see Installing Patchhaven Server on Docker).
 
 The **Show GitHub Version / Release Notes on Login Screen** toggle controls the release panel on the login page. Turning it off also stops the login page from revealing the installed server version to anyone who is not signed in.
+
+#### Audit Log
+
+**Path:** `/settings/audit-log`
+**Requires:** `can_manage_settings`
+
+Shows who changed what, newest first: the time, the user and their IP address, the action, what it was applied to, and details such as the old and the new value. You can search the log and filter it by user, action and period.
+
+- **What is recorded:** successful changes made in the web UI, for example to hosts, groups, users, roles, settings, schedules, policies, notifications and Docker, started patch runs and scans, and opened SSH, RDP and VM consoles. Hosts deleted through the REST API are listed with the name of the API token.
+- **What is not recorded:** normal logins, personal display settings, and what Patchhaven does on its own, such as runs started by a schedule. Accounts created on a first login through SSO or Discord are missing too, except for the very first user.
+- **Refused attempts** are only recorded for a few sensitive actions, such as resetting a user's 2FA. They are marked **Failed**.
+- **Secrets** such as passwords, keys and tokens are never stored in the log. It only says that they were changed.
+- Names stay readable after the user or host is deleted. Entries are kept without a time limit.
+
+Before this page was added, only some of these changes were recorded, so older periods have gaps.
 
 ---
 
@@ -856,7 +872,7 @@ Changes require the agent to be connected via WebSocket.
 
 #### Agent Settings
 
-Shows settings from the `config.yml` of the host's agent and changes them. Changing them needs `can_manage_hosts` and a connected agent. A change takes effect without restarting the agent; the page shows it once the agent has confirmed it. Every change is recorded in the audit log.
+Shows settings from the `config.yml` of the host's agent and changes them. Changing them needs `can_manage_hosts` and a connected agent. A change takes effect without restarting the agent; the page shows it once the agent has confirmed it. Every change is recorded in the [audit log](#audit-log).
 
 | Setting | Hosts | Needs the host's permission |
 |---|---|:---:|
@@ -5271,7 +5287,7 @@ The browser only connects to Patchhaven, which passes the picture on. On vSphere
 What to know before you use it:
 
 - Whoever connects sees what is on the screen, including a session that someone has left open. Log out in the VM before you disconnect.
-- Each attempt to open a console is recorded in the audit log as `vm_console_opened`.
+- Each attempt to open a console is recorded in the [audit log](#audit-log).
 - **Contabo offers no console through its API.** Enter its [VNC server](#vnc-server) instead.
 
 <a id="vnc-server"></a>
@@ -5714,7 +5730,7 @@ When a user signs in with OIDC / SSO, Patchhaven binds their account to that ide
 Their next SSO login links the account to the new identity, keeping their role and settings, provided the identity provider sends a verified email address that matches the account. The section only appears for accounts that are linked.
 
 - You can only unlink users whose role is strictly below yours (your role holds every permission theirs grants, and at least one more), and never your own account. A superadmin can unlink anyone except themselves. This is stricter than editing, because unlinking and then changing the email address would hand an SSO-only account to someone else.
-- Every unlink, and every refused attempt, is written to the `audit_logs` table (event `user_oidc_unlink`).
+- Every unlink, and every refused attempt, is written to the [audit log](#audit-log).
 - If **Trust unverified email** is on in **Settings > OIDC / SSO**, the verified-email check is skipped, so whoever next signs in with that address claims the account. Ask the user to sign in straight after you unlink. While the setting is on, superadmins cannot be unlinked.
 
 ---
@@ -6042,7 +6058,7 @@ Rules the server enforces:
 | Reset Password afterwards | Until the user has finished setting up their account again, only a superadmin or someone with a higher role than theirs can use **Reset Password** on them. This stops a peer setting a password and enrolling their own authenticator on the account. |
 | Rate limit | 10 attempts per administrator per 15 minutes, counted per signed-in administrator rather than per IP. |
 
-Every reset is written to the server log and to the `audit_logs` table (event `user_tfa_reset`), and so is every refused attempt from the password check onwards: a wrong password or 2FA code, a role you cannot reset, an unknown user, or a user without 2FA. A successful reset also raises the `user_tfa_disabled` notification event, so any alert route you have for "2FA disabled" fires for it.
+Every reset is written to the server log and to the [audit log](#audit-log), and so is every refused attempt from the password check onwards: a wrong password or 2FA code, a role you cannot reset, an unknown user, or a user without 2FA. A successful reset also raises the `user_tfa_disabled` notification event, so any alert route you have for "2FA disabled" fires for it.
 
 #### Direct database workaround (self-hosted only)
 

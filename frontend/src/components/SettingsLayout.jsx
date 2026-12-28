@@ -8,6 +8,7 @@ import {
 	Image,
 	KeyRound,
 	RefreshCw,
+	ScrollText,
 	Settings,
 	Shield,
 	UserCircle,
@@ -177,6 +178,11 @@ const SettingsLayout = ({ children }) => {
 					icon: Code,
 				});
 			}
+			serverItems.push({
+				name: "Audit Log",
+				href: "/settings/audit-log",
+				icon: ScrollText,
+			});
 			nav.push({
 				section: "Server",
 				items: serverItems,
