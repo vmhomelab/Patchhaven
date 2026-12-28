@@ -19,6 +19,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/guacd"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/handler"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/homeassistant"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/middleware"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/patchstream"
@@ -48,7 +49,7 @@ const aiRouteTimeout = ai.LocalRequestTimeout + 10*time.Second
 
 const vmRouteTimeout = 2 * time.Minute
 
-func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *redisclient.Client, registry *agentregistry.Registry, queueClient *asynq.Client, queueInspector *asynq.Inspector, ctxRegistry *hostctx.Registry, poolCache *hostctx.PoolCache, redisCache *hostctx.RedisCache, notifyEmit *notifications.Emitter, log *slog.Logger, frontendFS fs.FS) (http.Handler, *guacd.Process) {
+func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *redisclient.Client, registry *agentregistry.Registry, queueClient *asynq.Client, queueInspector *asynq.Inspector, ctxRegistry *hostctx.Registry, poolCache *hostctx.PoolCache, redisCache *hostctx.RedisCache, notifyEmit *notifications.Emitter, log *slog.Logger, frontendFS fs.FS, homeAssistant *homeassistant.Service) (http.Handler, *guacd.Process) {
 	r := chi.NewRouter()
 
 	var dbProvider database.DBProvider
@@ -549,6 +550,11 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Patch("/settings/environment/{key}", settingsHandler.UpdateEnvironmentConfig)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/audit-logs", auditLogsHandler.List)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/audit-logs/filters", auditLogsHandler.Filters)
+			if homeAssistant != nil {
+				homeAssistantHandler := handler.NewHomeAssistantHandler(dbProvider, permissionsStore, auditLogsStore, enc, homeAssistant, log)
+				r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Get("/settings/home-assistant", homeAssistantHandler.Get)
+				r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Put("/settings/home-assistant", homeAssistantHandler.Update)
+			}
 			r.Get("/settings/public", settingsHandler.GetPublic)
 			r.With(middleware.RequireAnyPermission(permissionsStore, "can_manage_hosts", "can_manage_settings")).Get("/settings/server-url/cors-check", settingsHandler.ServerURLCORSCheck)
 			r.Get("/version/current", settingsHandler.VersionCurrent(cfg.Version))

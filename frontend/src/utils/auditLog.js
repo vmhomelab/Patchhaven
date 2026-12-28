@@ -29,6 +29,7 @@ const EVENT_LABELS = {
 	tfa_enabled: "2FA enabled",
 	user_oidc_unlink: "SSO identity unlinked",
 	user_tfa_reset: "2FA of a user reset",
+	home_assistant_updated: "Home Assistant settings changed",
 	vm_console_opened: "VM console opened",
 	vm_rollback_requested: "VM rollback started",
 	vm_snapshot_deleted: "VM snapshot deleted",

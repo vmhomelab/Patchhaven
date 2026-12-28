@@ -71,6 +71,9 @@ const EnvironmentSettings = lazy(
 );
 const AuditLog = lazy(() => import("./pages/settings/AuditLog"));
 const AiSettings = lazy(() => import("./pages/settings/AiSettings"));
+const HomeAssistantSettings = lazy(
+	() => import("./pages/settings/HomeAssistantSettings"),
+);
 const DiscordSettings = lazy(() => import("./pages/settings/DiscordSettings"));
 const OidcSettings = lazy(() => import("./pages/settings/OidcSettings"));
 const Billing = lazy(() => import("./pages/Billing"));
@@ -529,6 +532,14 @@ function AppRoutes() {
 									<ModuleGate module="ai">
 										<AiSettings />
 									</ModuleGate>
+								</ProtectedRoute>
+							}
+						/>
+						<Route
+							path="home-assistant"
+							element={
+								<ProtectedRoute requirePermission="can_manage_settings">
+									<HomeAssistantSettings />
 								</ProtectedRoute>
 							}
 						/>

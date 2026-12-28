@@ -759,7 +759,7 @@ func activateIfScheduled(ctx context.Context, runs scheduledRunStore, log *slog.
 	return activated, nil
 }
 
-const scheduleWindowMissedReason = "Skipped: the host could not be reached within the start window of its patch schedule"
+const scheduleWindowMissedReason = "Skipped: the host could not be reached in time to start the run"
 
 // expireScheduleRun gives up a run whose schedule only allows it to start within a window, so
 // that a host that comes online hours later is not patched in the middle of the day.

@@ -84,10 +84,12 @@ export const hasExtraDependencies = (run) =>
 		.includes("windows") &&
 	extraDependencies(run).length > 0;
 
-/** Who or what started a run: a user, a patch schedule, or "" when unknown. */
-export const runInitiator = (run) =>
-	run?.triggered_by_username ||
-	(run?.schedule_name ? `Schedule: ${run.schedule_name}` : "");
+/** Who or what started a run: a user, a patch schedule, Home Assistant, or "" when unknown. */
+export const runInitiator = (run) => {
+	if (run?.triggered_by_username) return run.triggered_by_username;
+	if (run?.schedule_name) return `Schedule: ${run.schedule_name}`;
+	return run?.triggered_via === "home_assistant" ? "Home Assistant" : "";
+};
 
 const AFTER_SCRIPT_START_MS = 5 * 60 * 1000;
 

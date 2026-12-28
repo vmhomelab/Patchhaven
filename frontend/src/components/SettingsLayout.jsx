@@ -5,6 +5,7 @@ import {
 	ChevronRight,
 	Code,
 	Folder,
+	House,
 	Image,
 	KeyRound,
 	RefreshCw,
@@ -115,6 +116,7 @@ const SettingsLayout = ({ children }) => {
 
 		// Server Config
 		if (canManageSettings()) {
+			const isAdminMode = publicSettings?.admin_mode;
 			// Integrations section. AI Terminal is a Max-tier feature (module key "ai").
 			const integrationsItems = [
 				{
@@ -123,6 +125,14 @@ const SettingsLayout = ({ children }) => {
 					icon: Wrench,
 				},
 			];
+			// The server offers it only when it is not shared by several contexts.
+			if (!isAdminMode) {
+				integrationsItems.push({
+					name: "Home Assistant",
+					href: "/settings/home-assistant",
+					icon: House,
+				});
+			}
 			{
 				const locked = !hasModule("ai");
 				integrationsItems.push({
@@ -138,7 +148,6 @@ const SettingsLayout = ({ children }) => {
 				items: integrationsItems,
 			});
 
-			const isAdminMode = publicSettings?.admin_mode;
 			const serverItems = [];
 			// Server URL and Server Version are hidden in managed/multi-context deployments.
 			if (!isAdminMode) {

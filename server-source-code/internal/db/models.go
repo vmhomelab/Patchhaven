@@ -297,6 +297,25 @@ type DockerVolume struct {
 	LastChecked pgtype.Timestamp `json:"last_checked"`
 }
 
+type HomeAssistantSetting struct {
+	ID               int32            `json:"id"`
+	Enabled          bool             `json:"enabled"`
+	Host             string           `json:"host"`
+	Port             int32            `json:"port"`
+	UseTls           bool             `json:"use_tls"`
+	CertFingerprint  string           `json:"cert_fingerprint"`
+	Username         string           `json:"username"`
+	Password         string           `json:"password"`
+	DiscoveryPrefix  string           `json:"discovery_prefix"`
+	AllowInstall     bool             `json:"allow_install"`
+	SnapshotKeepDays *int32           `json:"snapshot_keep_days"`
+	SnapshotRequired bool             `json:"snapshot_required"`
+	InstanceID       string           `json:"instance_id"`
+	Connected        bool             `json:"connected"`
+	LastError        *string          `json:"last_error"`
+	UpdatedAt        pgtype.Timestamp `json:"updated_at"`
+}
+
 type Host struct {
 	ID                           string             `json:"id"`
 	MachineID                    *string            `json:"machine_id"`

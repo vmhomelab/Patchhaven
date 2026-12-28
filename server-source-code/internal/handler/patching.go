@@ -1750,6 +1750,17 @@ func pgTimeToISO(t pgtype.Timestamp) string {
 	return ""
 }
 
+// runSource says which integration started a run, or "".
+func runSource(policySnapshot []byte) string {
+	var snap struct {
+		Source string `json:"source"`
+	}
+	if len(policySnapshot) == 0 || json.Unmarshal(policySnapshot, &snap) != nil {
+		return ""
+	}
+	return snap.Source
+}
+
 func patchRunToResponse(r *db.GetPatchRunByIDRow) map[string]interface{} {
 	m := map[string]interface{}{
 		"id":                    r.ID,
@@ -1782,6 +1793,7 @@ func patchRunToResponse(r *db.GetPatchRunByIDRow) map[string]interface{} {
 		if json.Unmarshal(r.PolicySnapshot, &snap) == nil {
 			m["policy_snapshot"] = snap
 		}
+		m["triggered_via"] = runSource(r.PolicySnapshot)
 	}
 	if len(r.PackageNames) > 0 {
 		var names []string
@@ -1898,6 +1910,7 @@ func patchRunsToResponse(rows []db.ListRecentPatchRunsRow) []map[string]interfac
 	for i, r := range rows {
 		m := patchRunRowToMap(r.ID, r.HostID, r.JobID, r.PatchType, r.PackageName, r.PackageNames, r.Status, r.ShellOutput, r.ErrorMessage, r.StartedAt, r.CompletedAt, r.ScheduledAt, r.CreatedAt, r.UpdatedAt, r.HostFriendlyName, r.HostHostname, r.HostOsType, r.TriggeredByUsername)
 		m["schedule_name"] = r.ScheduleName
+		m["triggered_via"] = runSource(r.PolicySnapshot)
 		m["dry_run"] = r.DryRun
 		if len(r.PackagesAffected) > 0 {
 			var pkgs []string
@@ -1914,6 +1927,7 @@ func patchRunsActiveToResponse(rows []db.ListActivePatchRunsRow) []map[string]in
 	for i, r := range rows {
 		m := patchRunRowToMap(r.ID, r.HostID, r.JobID, r.PatchType, r.PackageName, r.PackageNames, r.Status, r.ShellOutput, r.ErrorMessage, r.StartedAt, r.CompletedAt, r.ScheduledAt, r.CreatedAt, r.UpdatedAt, r.HostFriendlyName, r.HostHostname, r.HostOsType, r.TriggeredByUsername)
 		m["schedule_name"] = r.ScheduleName
+		m["triggered_via"] = runSource(r.PolicySnapshot)
 		m["dry_run"] = r.DryRun
 		if len(r.PackagesAffected) > 0 {
 			var pkgs []string
@@ -1930,6 +1944,7 @@ func patchRunsListToResponse(rows []db.ListPatchRunsRow) []map[string]interface{
 	for i, r := range rows {
 		m := patchRunRowToMap(r.ID, r.HostID, r.JobID, r.PatchType, r.PackageName, r.PackageNames, r.Status, r.ShellOutput, r.ErrorMessage, r.StartedAt, r.CompletedAt, r.ScheduledAt, r.CreatedAt, r.UpdatedAt, r.HostFriendlyName, r.HostHostname, r.HostOsType, r.TriggeredByUsername)
 		m["schedule_name"] = r.ScheduleName
+		m["triggered_via"] = runSource(r.PolicySnapshot)
 		m["dry_run"] = r.DryRun
 		m["validation_run_id"] = r.ValidationRunID
 		m["windows_scope"] = windowsScopeResponse(r.WindowsIncludeUpdates, r.WindowsIncludeApps)

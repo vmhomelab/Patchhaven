@@ -1,11 +1,11 @@
 ---
 title: "Patchhaven API & Integrations Guide"
-description: "Discord, gethomepage, Ansible, Proxmox auto-enrollment, Microsoft Intune, plus the Auto-Enrollment and Integration REST APIs with an embedded OpenAPI browser."
+description: "Discord, gethomepage, Home Assistant, Ansible, Proxmox auto-enrollment, Microsoft Intune, plus the Auto-Enrollment and Integration REST APIs with an embedded OpenAPI browser."
 ---
 
 # Patchhaven API & Integrations Guide
 
-This guide covers Patchhaven's third-party integrations (Discord, gethomepage, Ansible, Proxmox LXC auto-enrollment, Microsoft Intune) and the REST APIs exposed by the server (Auto-Enrollment API, Integration API).
+This guide covers Patchhaven's third-party integrations (Discord, gethomepage, Home Assistant, Ansible, Proxmox LXC auto-enrollment, Microsoft Intune) and the REST APIs exposed by the server (Auto-Enrollment API, Integration API).
 
 ## Table of Contents
 
@@ -17,6 +17,7 @@ This guide covers Patchhaven's third-party integrations (Discord, gethomepage, A
 - [Chapter 6: Auto-Enrollment API Documentation](#auto-enrolment-api-docs)
 - [Chapter 7: Integration API Documentation](#integration-api-documentation)
 - [Chapter 8: Prometheus and Grafana](#prometheus-and-grafana)
+- [Chapter 9: Home Assistant](#home-assistant)
 
 ---
 
@@ -5429,3 +5430,75 @@ patchhaven_host_pending_updates and on (host_id) patchhaven_host_group_info{grou
 | `401 Unauthorized` | Key or secret is wrong, the key is disabled or expired, or it was created on another tab |
 | `403 Forbidden` | The address of the Prometheus server is not in **Allowed IP Addresses** |
 | `received unsupported Content-Type "text/html"` | The path is wrong or the server is older than this feature |
+
+---
+
+<a id="home-assistant"></a>
+
+## Chapter 9: Home Assistant
+
+Patchhaven can show every host as a device in Home Assistant, with its pending updates. If you allow it, Home Assistant can also install them. The connection goes through the MQTT broker that Home Assistant uses, so nothing has to be installed in Home Assistant besides its MQTT integration.
+
+### What you'll end up with
+
+Every host that has reported at least once becomes a device with these entities:
+
+| Entity | Shows |
+|---|---|
+| **System updates** | An update entity with the pending updates and the names of the packages. It has an install button if you allow it. |
+| **Pending updates** | How many updates are pending |
+| **Pending security updates** | How many of them are security updates |
+| **Restart required** | On when the host has to be restarted |
+| **Agent** | Whether the agent is connected to Patchhaven |
+| **Last report** | When the host last reported |
+
+Packages that [package exclusions](admin-guide.md#package-exclusions) keep back do not count. On Windows, programs that the agent cannot update do not count either. The numbers can therefore be lower than on the host page.
+
+### Before you begin
+
+- Home Assistant needs its [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) and a broker, for example the Mosquitto broker add-on.
+- The Patchhaven server must reach the broker, usually on port 1883, or 8883 with TLS.
+- Create a separate user for Patchhaven on the broker. With the Mosquitto add-on, this is a normal Home Assistant user.
+- You need the permission to manage settings, and to allow installing also the permission to manage patching.
+
+### Setup
+
+1. Open **Settings → Integrations → Home Assistant**.
+2. Tick **Show the hosts in Home Assistant** and enter the address, port, user name and password of the broker.
+3. Click **Connect and save**. Patchhaven signs in to the broker first and saves the connection only if that works. If the broker has a self-signed certificate, Patchhaven shows its fingerprint for you to confirm.
+4. The hosts appear in Home Assistant under **Settings → Devices & services → MQTT**.
+
+Patchhaven sends changes within 30 seconds. When a host is deleted in Patchhaven, or when you untick **Show the hosts in Home Assistant**, the devices disappear from Home Assistant.
+
+### Installing updates from Home Assistant
+
+This is off until you tick **Allow Home Assistant to install updates**.
+
+- Installing updates everything on the host, like **Patch all** in Patchhaven. Single packages cannot be chosen.
+- [Package exclusions](admin-guide.md#package-exclusions) apply. A patch policy applies too: if it delays patching, the run is scheduled for that time instead of starting at once.
+- If a connection for [VM snapshots](admin-guide.md#vm-snapshots) exists, you can have a snapshot taken first.
+- A host that is offline has two hours to come back. After that, the run is cancelled.
+- The run appears under **Patching** with **Home Assistant** as its initiator. The host is not restarted.
+
+Everyone who can sign in to the broker with write access can start updates, not only users of Home Assistant. If the broker is shared with other devices, limit who may write to `patchhaven/#`.
+
+### Access rules on the broker
+
+If your broker restricts topics, the user for Patchhaven needs read and write access to:
+
+```
+patchhaven/#
+homeassistant/device/#
+```
+
+The second line starts with the discovery prefix, which is `homeassistant` unless you changed it.
+
+### Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| "not Authorized" or "bad user name or password" | User name and password of the broker |
+| The page says **Connected to the broker**, but no devices appear | Home Assistant must use the same broker, and the discovery prefix must be the same on both sides. Check the access rules above, because a broker does not report a refused message. |
+| All entities are unavailable | The Patchhaven server is off or has lost the broker. The settings page shows the reason. |
+| The install button is missing | Installing is not allowed, or the host has a Windows agent that is too old for patching |
+| The install button does nothing | The server log says why, for example because a run is already scheduled for the host |

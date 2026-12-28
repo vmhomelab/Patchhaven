@@ -167,13 +167,13 @@ func newHTTPClient(cfg Config, host string) *http.Client {
 // requests fail with a CertificateError.
 func NewHTTPClient(timeout time.Duration, fingerprint, host string) *http.Client {
 	client := netguard.GuardedLocalClient(timeout)
-	client.Transport.(*http.Transport).TLSClientConfig = tlsConfig(fingerprint, host)
+	client.Transport.(*http.Transport).TLSClientConfig = TLSConfig(fingerprint, host)
 	return client
 }
 
-// tlsConfig checks the certificate itself, because hypervisors usually have a self-signed one:
+// TLSConfig checks the certificate itself, because servers at home usually have a self-signed one:
 // it must be the pinned one, or valid when none is pinned.
-func tlsConfig(pinned, host string) *tls.Config {
+func TLSConfig(pinned, host string) *tls.Config {
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		InsecureSkipVerify: true, // #nosec G402 -- VerifyConnection does the verification

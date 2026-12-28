@@ -113,7 +113,7 @@ func (v *vsphere) OpenConsole(ctx context.Context, ref string) (*Console, error)
 		if named := ticketTLS(ticket); named != nil {
 			tlsConf = named
 		} else if host != server.Hostname() {
-			tlsConf = tlsConfig("", host)
+			tlsConf = TLSConfig("", host)
 		}
 	}
 	if ticket.Port != 0 {

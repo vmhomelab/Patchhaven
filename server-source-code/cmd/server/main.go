@@ -15,6 +15,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/config"
 	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/homeassistant"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/logger"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/migrate"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/monitor"
@@ -250,7 +251,22 @@ func main() {
 		}
 	}()
 
-	httpHandler, guacdProc := server.NewRouter(ctx, cfg, db, rdb, registry, queueClient, queueInspector, ctxRegistry, poolCache, redisCache, notifyEmit, slog, frontendFS)
+	// Several contexts would need a broker each, so this is only for a server with one.
+	var homeAssistant *homeassistant.Service
+	homeAssistantDone := make(chan struct{})
+	homeAssistantCtx, stopHomeAssistant := context.WithCancel(ctx)
+	defer stopHomeAssistant()
+	if poolCache == nil {
+		homeAssistant = homeassistant.New(db, rdb, registry, queueClient, enc, func(tz *string) string { return config.ResolveTimezone(tz, cfg) }, podID, cfg.Version, slog)
+		go func() {
+			defer close(homeAssistantDone)
+			homeAssistant.Run(homeAssistantCtx)
+		}()
+	} else {
+		close(homeAssistantDone)
+	}
+
+	httpHandler, guacdProc := server.NewRouter(ctx, cfg, db, rdb, registry, queueClient, queueInspector, ctxRegistry, poolCache, redisCache, notifyEmit, slog, frontendFS, homeAssistant)
 
 	var memstatsCancel context.CancelFunc
 	if cfg.EnablePprof {
@@ -297,6 +313,9 @@ func main() {
 	<-quit
 
 	slog.Info("shutting down")
+
+	stopHomeAssistant()
+	<-homeAssistantDone
 
 	// Stop accepting new jobs and wait for in-flight jobs to finish.
 	// Shutdown before HTTP server so agents can still report results during drain.

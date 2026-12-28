@@ -345,6 +345,7 @@ type Querier interface {
 	GetDockerImageCheckStats(ctx context.Context) (GetDockerImageCheckStatsRow, error)
 	GetFirstComplianceProfileByType(ctx context.Context, type_ string) (ComplianceProfile, error)
 	GetFirstSettings(ctx context.Context) (Setting, error)
+	GetHomeAssistantSettings(ctx context.Context) (HomeAssistantSetting, error)
 	// The host counters here must match GetDashboardStats, otherwise a widget and
 	// the dashboard card it mirrors report different numbers for the same fleet.
 	// They previously filtered on status = 'active', which silently dropped hosts
@@ -540,6 +541,7 @@ type Querier interface {
 	GlobalSearch(ctx context.Context, search string) ([]GlobalSearchRow, error)
 	HasActiveContainerUpdate(ctx context.Context, arg HasActiveContainerUpdateParams) (bool, error)
 	HasActiveVMRollback(ctx context.Context, hostID string) (bool, error)
+	HasScheduledPatchAll(ctx context.Context, hostID string) (bool, error)
 	HostHasActivePatchRun(ctx context.Context, hostID string) (bool, error)
 	HostHasJobHistory(ctx context.Context, arg HostHasJobHistoryParams) (bool, error)
 	HostInHostGroup(ctx context.Context, arg HostInHostGroupParams) (bool, error)
@@ -603,6 +605,13 @@ type Querier interface {
 	// Snapshots that are on a hypervisor, or may be.
 	ListExistingVMSnapshots(ctx context.Context) ([]ListExistingVMSnapshotsRow, error)
 	ListExistingVMSnapshotsOfHost(ctx context.Context, hostID string) ([]ListExistingVMSnapshotsOfHostRow, error)
+	ListHomeAssistantExclusions(ctx context.Context) ([]ListHomeAssistantExclusionsRow, error)
+	// A run counts as in progress until the host has reported what is left to update, but not for
+	// long, because a host that went offline never reports.
+	ListHomeAssistantHosts(ctx context.Context) ([]ListHomeAssistantHostsRow, error)
+	// What patching all of a host would install. Exclusions are left to the caller. On Windows some
+	// programs cannot be updated by the agent.
+	ListHomeAssistantUpdates(ctx context.Context) ([]ListHomeAssistantUpdatesRow, error)
 	ListHostBlockedUpdates(ctx context.Context, hostID string) ([]ListHostBlockedUpdatesRow, error)
 	ListHostCommands(ctx context.Context, arg ListHostCommandsParams) ([]ListHostCommandsRow, error)
 	ListHostGroups(ctx context.Context) ([]HostGroup, error)
@@ -726,6 +735,7 @@ type Querier interface {
 	SetContainerAutoUpdateResult(ctx context.Context, lastResult []byte) error
 	// Remembers the image a container could not be updated to. An empty ID forgets it.
 	SetContainerFailedImage(ctx context.Context, arg SetContainerFailedImageParams) error
+	SetHomeAssistantStatus(ctx context.Context, arg SetHomeAssistantStatusParams) error
 	SetHostAwaitingPostPatchReport(ctx context.Context, arg SetHostAwaitingPostPatchReportParams) error
 	SetHostPatchRebootPending(ctx context.Context, arg SetHostPatchRebootPendingParams) error
 	SetHostVM(ctx context.Context, arg SetHostVMParams) error
@@ -756,6 +766,7 @@ type Querier interface {
 	UpdateAutoEnrollmentTokenLastUsedAt(ctx context.Context, id string) error
 	UpdateComplianceRule(ctx context.Context, arg UpdateComplianceRuleParams) error
 	UpdateContainerAutoUpdateSettings(ctx context.Context, arg UpdateContainerAutoUpdateSettingsParams) (ContainerAutoUpdateSetting, error)
+	UpdateHomeAssistantSettings(ctx context.Context, arg UpdateHomeAssistantSettingsParams) (HomeAssistantSetting, error)
 	UpdateHostApiCredentials(ctx context.Context, arg UpdateHostApiCredentialsParams) error
 	UpdateHostAutoUpdate(ctx context.Context, arg UpdateHostAutoUpdateParams) error
 	UpdateHostComplianceDefaultProfile(ctx context.Context, arg UpdateHostComplianceDefaultProfileParams) error

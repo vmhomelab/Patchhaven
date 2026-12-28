@@ -788,6 +788,11 @@ export const aiAPI = {
 };
 
 // Discord OAuth API
+export const homeAssistantAPI = {
+	getSettings: () => api.get("/settings/home-assistant"),
+	updateSettings: (data) => api.put("/settings/home-assistant", data),
+};
+
 export const discordAPI = {
 	getConfig: () => api.get("/auth/discord/config"),
 	getSettings: () => api.get("/auth/discord/settings"),
