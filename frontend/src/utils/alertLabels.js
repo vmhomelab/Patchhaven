@@ -11,6 +11,8 @@ export const ALERT_LABEL_OVERRIDES = {
 	host_disk_usage_resolved: "Disk Space Recovered",
 	host_services_down: "Services Down",
 	host_services_recovered: "Services Recovered",
+	host_os_support_ending: "Operating System Support Ending",
+	host_os_support_resolved: "Operating System Supported Again",
 	// Add future overrides here.
 };
 

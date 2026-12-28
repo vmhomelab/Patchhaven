@@ -60,7 +60,7 @@ func TestDecideThreshold(t *testing.T) {
 		{"reminder flag ignored once cleared", 1, false, false, false, true, thresholdDecision{}},
 	}
 	for _, tc := range cases {
-		if got := decideThreshold(tc.count, 2, tc.hasAlert, tc.silenced, tc.entered, tc.remind); got != tc.want {
+		if got := decideThreshold(tc.count > 2, tc.hasAlert, tc.silenced, tc.entered, tc.remind); got != tc.want {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
@@ -116,7 +116,7 @@ func TestExceededHostIDs(t *testing.T) {
 		"at":       {HostID: "at", SecurityCount: 1},
 		"inactive": {HostID: "inactive", SecurityCount: 9},
 	}
-	got := exceededHostIDs(hosts, counts, thresholdChecks[0].count, 1)
+	got := exceededHostIDs(hosts, counts, thresholdChecks[0], 1)
 	if len(got) != 1 || got[0] != "over" {
 		t.Fatalf("exceeded = %v, want [over]", got)
 	}

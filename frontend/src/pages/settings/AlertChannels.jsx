@@ -85,6 +85,14 @@ const EVENT_TYPES = [
 		label: "Services down after patching or restart",
 	},
 	{ value: "host_services_recovered", label: "Services recovered" },
+	{
+		value: "host_os_support_ending",
+		label: "Operating system support ending",
+	},
+	{
+		value: "host_os_support_resolved",
+		label: "Operating system supported again",
+	},
 	{ value: "user_login", label: "User login" },
 	{ value: "user_login_failed", label: "Failed login attempt" },
 	{ value: "account_locked", label: "Account locked" },

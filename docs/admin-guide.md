@@ -73,6 +73,7 @@ Patchhaven uses a lightweight agent model:
 | **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo with a [rollback](#vm-rollback), and a [service check](#service-check) afterwards |
 | **Docker** | Container discovery and status tracking, and [container updates](#updating-a-container) by hand or automatically |
 | **Disk Usage** | Usage of every volume, with an alert when [disk space](#disk-usage) runs low |
+| **OS Support** | Until when the [operating system](#os-support) of a host gets security updates, with an alert before they end |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
 | **Software Inventory** | Every installed program on every Linux, FreeBSD and Windows host, with version, publisher and install date, searchable and exportable as CSV, plus a page per host with its hardware, disks and network |
 | **Remote Actions** | Reboot hosts from the browser; on Windows also uninstall and block updates and run PowerShell |
@@ -815,6 +816,19 @@ This tab is read-only. All values come from the agent report.
 Each volume has a bar with its free and total space. The bar turns yellow in the last 10 points below the threshold, and red with a **Low space** badge above it. The threshold is 90% unless you change it for **Low Disk Space** under **Reporting → Alert Lifecycle**. Above it, Patchhaven also raises [an alert](#per-alert-type-configuration).
 
 Read-only volumes, such as CD-ROMs, show their size and a **Read-only** badge instead of a bar and never raise an alert.
+
+<a id="os-support"></a>
+
+#### Operating system support
+
+Below the operating system, the host page and the host's page in the inventory say until when that release gets security updates. The note turns yellow 180 days before the end and red afterwards, and the host list shows the same as a badge in the **OS** column. At the same time Patchhaven raises [an alert](#per-alert-type-configuration). Change the 180 days for **Operating System Support Ending** under **Reporting → Alert Lifecycle**.
+
+- **Which end counts**: the end of the security updates that every installation gets. For Debian that includes LTS. Support that usually costs extra, such as Ubuntu Pro (ESM) or Extended Security Updates for Windows, does not count, but is named in the alert and on the host page.
+- **Windows 10 and 11**: the agent does not report the edition, so the dates are those of Home and Pro. Enterprise and Education get updates for a year longer, and LTSC editions for several years.
+- **Proxmox VE hosts** report themselves as Debian, so they show the dates of Debian and not those of Proxmox VE.
+- **No date**: rolling releases such as Arch Linux, and systems the data does not cover, such as Univention Corporate Server, pfSense and Raspberry Pi OS, show nothing and raise no alert.
+
+The dates come from [endoflife.date](https://endoflife.date). The server has a copy built in and looks for newer dates once a day, which needs outbound HTTPS to `endoflife.date`. It asks for all systems it knows, so the requests say nothing about your hosts. Without access it keeps using the built-in copy.
 
 The **Disk** column on the **Hosts** page shows the fullest volume of each host. Click its heading to sort the hosts by it. The numbers are as old as the host's last update.
 
@@ -4211,6 +4225,8 @@ The following alert types fire from the server code in 2.0. Each can be individu
 | `host_disk_usage_resolved` | host | No volume on the host is above the threshold any more. Displayed as **Disk Space Recovered** |
 | `host_services_down` | host | A service that ran before patching or a restart does not run afterwards (see [Service Check](#service-check)). On by default and shown in **Reporting**. Displayed as **Services Down** |
 | `host_services_recovered` | host | All those services run again. Displayed as **Services Recovered** |
+| `host_os_support_ending` | host | The [operating system](#os-support) of a host gets no security updates any more, or only for the configured number of days (default 180). On by default and shown in **Reporting**. Displayed as **Operating System Support Ending** |
+| `host_os_support_resolved` | host | The host runs an operating system that is supported for longer again, for example after an upgrade. Displayed as **Operating System Supported Again** |
 | `server_update` | system | A newer Patchhaven server version is detected via the DNS version check |
 | `agent_update` | system | A newer agent version is released |
 | `patch_run_started` | patching | A patch run begins |
@@ -4348,9 +4364,9 @@ Each row exposes:
 | **Active** | Master switch for this alert type. When off, no alerts of this type are created and no notifications are emitted. |
 | **Severity** | Default severity applied to new alerts of this type. |
 | **Alert delay** | Seconds to wait before delivering the outbound notification. If a cancelling counterpart event (e.g. `host_recovered` for `host_down`) fires within the delay window, the notification is suppressed. Useful for flappy hosts. |
-| **Frequency** | For periodic checks only (`host_down`, `host_security_updates_exceeded`, `host_pending_updates_exceeded`, `host_disk_usage_exceeded`). Minutes between checks. Any whole number of minutes is honoured. For the update-threshold and disk types a change applies from the next check without a restart; for `host_down` it applies after a server restart. |
-| **Reminder** | For `host_security_updates_exceeded`, `host_pending_updates_exceeded` and `host_disk_usage_exceeded` only. Hours between reminder notifications while a host stays above the threshold. `0` or empty means no reminders. A reminder is sent at the first check after the interval has passed, so it can arrive up to one **Frequency** later. |
-| **Threshold** | For threshold alerts. Numeric threshold above which an alert fires. Units depend on the alert type: `host_security_updates_exceeded` and `host_pending_updates_exceeded` use a *count* (number of pending updates); `host_disk_usage_exceeded` uses the *percentage used* of the fullest volume; `host_down` uses *seconds* (how long the agent's WebSocket can be disconnected before the alert fires). The `host_down` row shows a `sec` suffix to make this explicit; default is 30 seconds. |
+| **Frequency** | For periodic checks only (`host_down`, `host_security_updates_exceeded`, `host_pending_updates_exceeded`, `host_disk_usage_exceeded`, `host_os_support_ending`). Minutes between checks. Any whole number of minutes is honoured. For all of them except `host_down` a change applies from the next check without a restart; for `host_down` it applies after a server restart. |
+| **Reminder** | For `host_security_updates_exceeded`, `host_pending_updates_exceeded`, `host_disk_usage_exceeded` and `host_os_support_ending` only. Hours between reminder notifications while the alert condition lasts. `0` or empty means no reminders. A reminder is sent at the first check after the interval has passed, so it can arrive up to one **Frequency** later. |
+| **Threshold** | For threshold alerts. Numeric threshold above which an alert fires. Units depend on the alert type: `host_security_updates_exceeded` and `host_pending_updates_exceeded` use a *count* (number of pending updates); `host_disk_usage_exceeded` uses the *percentage used* of the fullest volume; `host_os_support_ending` uses *days* before the end of support; `host_down` uses *seconds* (how long the agent's WebSocket can be disconnected before the alert fires). The `host_down` row shows a `sec` suffix to make this explicit; default is 30 seconds. |
 | **Auto-assign** | Toggle plus user picker: any new alert of this type is assigned to the chosen user automatically. |
 | **Retention** | Days to keep alerts of this type before cleanup. Empty = never auto-clean. |
 | **Auto-resolve** | Days after which active alerts auto-resolve if no one touches them. |

@@ -19,7 +19,7 @@ func TestDiskUsageCheck_ExceededHosts(t *testing.T) {
 		host("install-media", `[{"mountpoint":"D:","usedPercent":100,"readOnly":true}]`),
 		host("no-data", ``),
 	}
-	got := exceededHostIDs(hosts, nil, diskUsageCheck.count, 90)
+	got := exceededHostIDs(hosts, nil, diskUsageCheck, 90)
 	if len(got) != 2 || got[0] != "just-over" || got[1] != "older-agent" {
 		t.Fatalf("exceeded = %v, want [just-over older-agent]", got)
 	}

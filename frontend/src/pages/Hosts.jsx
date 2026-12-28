@@ -45,6 +45,7 @@ import {
 	AgentVersionIndicators,
 	ConfigVersionValue,
 } from "../components/host/HostIdentity";
+import { OsSupportBadge } from "../components/host/OsSupport";
 import InlineEdit from "../components/InlineEdit";
 import InlineMultiGroupEdit from "../components/InlineMultiGroupEdit";
 import InlineToggle from "../components/InlineToggle";
@@ -55,6 +56,7 @@ import {
 	HOSTS_SORT_FIELDS,
 	useHostsUrlFilters,
 } from "../hooks/useHostsUrlFilters";
+import { useOsSupport } from "../hooks/useOsSupport";
 import { usePageRefresh } from "../hooks/usePageRefresh";
 import { useTick } from "../hooks/useTick";
 import {
@@ -576,6 +578,7 @@ const Hosts = () => {
 	}, [hostDownAlertConfig]);
 
 	const diskThreshold = useDiskThreshold();
+	const osSupport = useOsSupport();
 
 	// update_interval drives the Reporting pill threshold (×1 = green→amber,
 	// ×2 = amber→red). Default 60 matches the backend default and applies
@@ -1406,9 +1409,15 @@ const Hosts = () => {
 			}
 			case "os":
 				return (
-					<div className="flex items-center gap-2 text-sm text-secondary-900 dark:text-white">
-						<OSIcon osType={host.os_type} className="h-4 w-4" />
-						<span>{getOSDisplayName(host.os_type)}</span>
+					<div className="text-sm text-left text-secondary-900 dark:text-white space-y-1">
+						<div className="flex items-center gap-2">
+							<OSIcon osType={host.os_type} className="h-4 w-4" />
+							<span>{getOSDisplayName(host.os_type)}</span>
+						</div>
+						<OsSupportBadge
+							support={osSupport.hosts[host.id]}
+							warnDays={osSupport.warnDays}
+						/>
 					</div>
 				);
 			case "os_version":
@@ -2305,6 +2314,10 @@ const Hosts = () => {
 																			<span className="text-secondary-700 dark:text-white">
 																				{getOSDisplayName(host.os_type)}
 																			</span>
+																			<OsSupportBadge
+																				support={osSupport.hosts[host.id]}
+																				warnDays={osSupport.warnDays}
+																			/>
 																		</div>
 																	)}
 																	<HostStatusPills

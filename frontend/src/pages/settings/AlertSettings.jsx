@@ -61,6 +61,7 @@ const THRESHOLD_ALERT_TYPES = [
 	"host_pending_updates_exceeded",
 	"host_down",
 	"host_disk_usage_exceeded",
+	"host_os_support_ending",
 ];
 
 // Alert types whose threshold is expressed in seconds (rather than count).
@@ -68,9 +69,13 @@ const SECONDS_THRESHOLD_ALERT_TYPES = ["host_down"];
 // Alert types whose threshold is a percentage.
 const PERCENT_THRESHOLD_ALERT_TYPES = ["host_disk_usage_exceeded"];
 
+// Alert types whose threshold is a number of days.
+const DAYS_THRESHOLD_ALERT_TYPES = ["host_os_support_ending"];
+
 const getThresholdPlaceholder = (alertType) => {
 	if (alertType === "host_down") return "30";
 	if (alertType === "host_disk_usage_exceeded") return "90";
+	if (alertType === "host_os_support_ending") return "180";
 	return "-";
 };
 
@@ -79,12 +84,14 @@ const PERIODIC_ALERT_TYPES = [
 	"host_security_updates_exceeded",
 	"host_pending_updates_exceeded",
 	"host_disk_usage_exceeded",
+	"host_os_support_ending",
 ];
 
 const REMINDER_ALERT_TYPES = [
 	"host_security_updates_exceeded",
 	"host_pending_updates_exceeded",
 	"host_disk_usage_exceeded",
+	"host_os_support_ending",
 ];
 
 const getThreshold = (c) => {
@@ -677,6 +684,13 @@ const AlertSettings = () => {
 																		) && (
 																			<span className="text-xs text-secondary-400">
 																				%
+																			</span>
+																		)}
+																		{DAYS_THRESHOLD_ALERT_TYPES.includes(
+																			c.alert_type,
+																		) && (
+																			<span className="text-xs text-secondary-400">
+																				days
 																			</span>
 																		)}
 																	</div>

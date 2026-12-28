@@ -11,8 +11,10 @@ import {
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { DiskUsageList } from "../components/host/DiskUsage";
+import { OsSupportText } from "../components/host/OsSupport";
 import SoftwareInventory from "../components/inventory/SoftwareInventory";
 import { useDiskThreshold } from "../hooks/useDiskThreshold";
+import { useOsSupport } from "../hooks/useOsSupport";
 import { usePageRefresh } from "../hooks/usePageRefresh";
 import {
 	dashboardAPI,
@@ -94,6 +96,7 @@ const InventoryHost = () => {
 			dashboardAPI.getHostDetail(hostId, { limit: 1 }).then((r) => r.data),
 	});
 	const diskThreshold = useDiskThreshold();
+	const osSupport = useOsSupport();
 	const { refresh, isRefreshing } = usePageRefresh(REFRESH_KEYS);
 
 	const back = (
@@ -168,7 +171,16 @@ const InventoryHost = () => {
 				<Section icon={Monitor} title="Operating system">
 					<Facts
 						rows={[
-							["System", hostOSLabel(host)],
+							[
+								"System",
+								<>
+									{hostOSLabel(host) || "Unknown"}
+									<OsSupportText
+										support={osSupport.hosts[host.id]}
+										warnDays={osSupport.warnDays}
+									/>
+								</>,
+							],
 							["Architecture", host.architecture],
 							["Kernel", host.kernel_version],
 							["Hostname", host.hostname],

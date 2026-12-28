@@ -57,6 +57,7 @@ import {
 	HostIdentityBanners,
 } from "../components/host/HostIdentity";
 import HostSnapshots from "../components/host/HostSnapshots";
+import { OsSupportText } from "../components/host/OsSupport";
 import RebootHostModal from "../components/host/RebootHostModal";
 import ServicesDownBanner from "../components/host/ServicesDownBanner";
 import VmConsole from "../components/host/VmConsole";
@@ -76,6 +77,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { useDiskThreshold } from "../hooks/useDiskThreshold";
 import { useHostDetailTab } from "../hooks/useHostDetailTab";
+import { useOsSupport } from "../hooks/useOsSupport";
 import { usePageRefresh } from "../hooks/usePageRefresh";
 import { useTick } from "../hooks/useTick";
 import {
@@ -934,6 +936,7 @@ const HostDetail = () => {
 	})();
 
 	const diskThreshold = useDiskThreshold();
+	const osSupport = useOsSupport();
 	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
 	const showSnapshots = hasModule("patching") && hypervisors.length > 0;
 
@@ -2329,6 +2332,10 @@ const HostDetail = () => {
 											{host.os_type} {host.os_version}
 										</p>
 									</div>
+									<OsSupportText
+										support={osSupport.hosts[host.id]}
+										warnDays={osSupport.warnDays}
+									/>
 								</div>
 
 								<div>
@@ -3399,6 +3406,10 @@ const HostDetail = () => {
 												{host.os_type} {host.os_version}
 											</p>
 										</div>
+										<OsSupportText
+											support={osSupport.hosts[host.id]}
+											warnDays={osSupport.warnDays}
+										/>
 									</div>
 
 									<div>

@@ -19,6 +19,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/migrate"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/monitor"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/osupport"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/queue"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/redis"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/server"
@@ -217,6 +218,8 @@ func main() {
 		}()
 		slog.Info("scheduler started")
 	}
+
+	go osupport.Default.Run(ctx, slog)
 
 	// Seed event-driven scheduled report chains so reports fire at their next_run_at.
 	go queue.RehydrateScheduledReports(queueClient, db, poolCache, slog)

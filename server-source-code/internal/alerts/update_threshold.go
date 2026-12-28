@@ -25,11 +25,20 @@ type thresholdCheck struct {
 	resolvedType     string
 	defaultThreshold int
 	count            func(db.Host, db.GetPendingUpdateCountsPerHostRow) int
-	title            func(host string, n int) string
-	message          func(h db.Host, host string, n, threshold int) string
-	resolvedTitle    func(host string) string
-	resolvedMessage  func(host string, n, threshold int) string
-	resolvedReason   string
+	// exceeds says whether the count calls for an alert. Without it, a count above the threshold does.
+	exceeds         func(count, threshold int) bool
+	title           func(host string, n int) string
+	message         func(h db.Host, host string, n, threshold int) string
+	resolvedTitle   func(host string) string
+	resolvedMessage func(host string, n, threshold int) string
+	resolvedReason  string
+}
+
+func (c thresholdCheck) isExceeded(count, threshold int) bool {
+	if c.exceeds != nil {
+		return c.exceeds(count, threshold)
+	}
+	return count > threshold
 }
 
 var thresholdChecks = []thresholdCheck{
@@ -68,6 +77,7 @@ var thresholdChecks = []thresholdCheck{
 		resolvedReason: "Pending update count fell below threshold",
 	},
 	diskUsageCheck,
+	osSupportCheck,
 }
 
 type dueThresholdCheck struct {
@@ -75,7 +85,8 @@ type dueThresholdCheck struct {
 	cfg *store.AlertConfigWithUser
 }
 
-// ProcessUpdateThresholdMonitor checks per-host pending/security update counts and disk usage against configured thresholds
+// ProcessUpdateThresholdMonitor checks per-host pending/security update counts, disk usage and
+// operating system support against configured thresholds
 // and emits alert events when thresholds are exceeded or resolved. Each type runs on its own check interval.
 func ProcessUpdateThresholdMonitor(ctx context.Context, d *database.DB, tenantHost string, emit *notifications.Emitter, log *slog.Logger) (int, error) {
 	enabled, err := IsAlertsEnabled(ctx, d)
@@ -153,8 +164,8 @@ type thresholdDecision struct {
 	resolve  bool
 }
 
-func decideThreshold(count, threshold int, hasAlert, silenced, entered, reminderDue bool) thresholdDecision {
-	if count <= threshold {
+func decideThreshold(exceeded, hasAlert, silenced, entered, reminderDue bool) thresholdDecision {
+	if !exceeded {
 		return thresholdDecision{resolve: hasAlert}
 	}
 	reminderDue = reminderDue && (!hasAlert || !silenced)
@@ -165,10 +176,10 @@ func decideThreshold(count, threshold int, hasAlert, silenced, entered, reminder
 	}
 }
 
-func exceededHostIDs(hostRows []db.Host, countByHost map[string]db.GetPendingUpdateCountsPerHostRow, count func(db.Host, db.GetPendingUpdateCountsPerHostRow) int, threshold int) []string {
+func exceededHostIDs(hostRows []db.Host, countByHost map[string]db.GetPendingUpdateCountsPerHostRow, chk thresholdCheck, threshold int) []string {
 	ids := make([]string, 0)
 	for _, host := range hostRows {
-		if host.Status == "active" && count(host, countByHost[host.ID]) > threshold {
+		if host.Status == "active" && chk.isExceeded(chk.count(host, countByHost[host.ID]), threshold) {
 			ids = append(ids, host.ID)
 		}
 	}
@@ -182,7 +193,7 @@ func evaluateThreshold(ctx context.Context, d *database.DB, tenantHost string, e
 		return 0, false, err
 	}
 
-	exceeded := exceededHostIDs(hostRows, countByHost, chk.count, threshold)
+	exceeded := exceededHostIDs(hostRows, countByHost, chk.thresholdCheck, threshold)
 	synced, err := emit.SyncConditions(ctx, tenantHost, chk.alertType, exceeded, reminderInterval(chk.cfg), silencedHostIDs(alertsByHostID), now)
 	if err != nil {
 		return 0, false, err
@@ -209,7 +220,7 @@ func evaluateThreshold(ctx context.Context, d *database.DB, tenantHost string, e
 		active, hasAlert := alertsByHostID[host.ID]
 		alertID := active.id
 
-		decision := decideThreshold(n, threshold, hasAlert, active.silenced, isNew[host.ID], remind[host.ID])
+		decision := decideThreshold(chk.isExceeded(n, threshold), hasAlert, active.silenced, isNew[host.ID], remind[host.ID])
 		if decision.touch {
 			_ = d.Queries.UpdateAlert(ctx, alertID)
 		}
@@ -251,6 +262,10 @@ func evaluateThreshold(ctx context.Context, d *database.DB, tenantHost string, e
 				"system_action":   true,
 			})
 			if emit != nil {
+				meta := map[string]interface{}{"host_id": host.ID, "host_name": hostName, "threshold": threshold}
+				if n != noKnownEnd {
+					meta["count"] = n
+				}
 				emit.EmitEvent(ctx, d, tenantHost, notifications.Event{
 					Type:          chk.resolvedType,
 					Severity:      ResolveSeverity(ctx, d, chk.resolvedType, "informational"),
@@ -258,7 +273,7 @@ func evaluateThreshold(ctx context.Context, d *database.DB, tenantHost string, e
 					Message:       chk.resolvedMessage(hostName, n, threshold),
 					ReferenceType: "host",
 					ReferenceID:   host.ID,
-					Metadata:      map[string]interface{}{"host_id": host.ID, "host_name": hostName, "count": n, "threshold": threshold},
+					Metadata:      meta,
 				})
 			}
 		}

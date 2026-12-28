@@ -1,0 +1,730 @@
+[
+	{
+		"name": "ubuntu",
+		"labels": { "eoes": "Expanded Security Maintenance" },
+		"releases": [
+			{ "name": "26.10", "isEol": false, "eolFrom": "2027-07-15" },
+			{
+				"name": "26.04",
+				"isEol": false,
+				"eolFrom": "2031-05-29",
+				"eoesFrom": "2036-04-23"
+			},
+			{ "name": "25.10", "isEol": true, "eolFrom": "2026-07-09" },
+			{ "name": "25.04", "isEol": true, "eolFrom": "2026-01-15" },
+			{ "name": "24.10", "isEol": true, "eolFrom": "2025-07-10" },
+			{
+				"name": "24.04",
+				"isEol": false,
+				"eolFrom": "2029-05-31",
+				"eoesFrom": "2034-04-25"
+			},
+			{ "name": "23.10", "isEol": true, "eolFrom": "2024-07-12" },
+			{ "name": "23.04", "isEol": true, "eolFrom": "2024-01-20" },
+			{ "name": "22.10", "isEol": true, "eolFrom": "2023-07-20" },
+			{
+				"name": "22.04",
+				"isEol": false,
+				"eolFrom": "2027-06-01",
+				"eoesFrom": "2032-04-21"
+			},
+			{ "name": "21.10", "isEol": true, "eolFrom": "2022-07-14" },
+			{ "name": "21.04", "isEol": true, "eolFrom": "2022-01-20" },
+			{ "name": "20.10", "isEol": true, "eolFrom": "2021-07-22" },
+			{
+				"name": "20.04",
+				"isEol": true,
+				"eolFrom": "2025-05-31",
+				"eoesFrom": "2030-04-23"
+			},
+			{ "name": "19.10", "isEol": true, "eolFrom": "2020-07-06" },
+			{ "name": "19.04", "isEol": true, "eolFrom": "2020-01-23" },
+			{ "name": "18.10", "isEol": true, "eolFrom": "2019-07-18" },
+			{
+				"name": "18.04",
+				"isEol": true,
+				"eolFrom": "2023-05-31",
+				"eoesFrom": "2028-04-26"
+			},
+			{ "name": "17.10", "isEol": true, "eolFrom": "2018-07-19" },
+			{ "name": "17.04", "isEol": true, "eolFrom": "2018-01-13" },
+			{ "name": "16.10", "isEol": true, "eolFrom": "2017-07-20" },
+			{
+				"name": "16.04",
+				"isEol": true,
+				"eolFrom": "2021-04-02",
+				"eoesFrom": "2026-04-02"
+			},
+			{ "name": "15.10", "isEol": true, "eolFrom": "2016-07-28" },
+			{ "name": "15.04", "isEol": true, "eolFrom": "2016-02-04" },
+			{ "name": "14.10", "isEol": true, "eolFrom": "2015-07-23" },
+			{
+				"name": "14.04",
+				"isEol": true,
+				"eolFrom": "2019-04-02",
+				"eoesFrom": "2024-04-02"
+			},
+			{
+				"name": "12.04",
+				"isEol": true,
+				"eolFrom": "2017-04-28",
+				"eoesFrom": "2019-04-26"
+			}
+		]
+	},
+	{
+		"name": "debian",
+		"labels": { "eoes": "ELTS" },
+		"releases": [
+			{
+				"name": "13",
+				"isEol": false,
+				"eolFrom": "2030-06-30",
+				"eoesFrom": "2035-06-30"
+			},
+			{
+				"name": "12",
+				"isEol": false,
+				"eolFrom": "2028-06-30",
+				"eoesFrom": "2033-06-30"
+			},
+			{
+				"name": "11",
+				"isEol": true,
+				"eolFrom": "2026-08-31",
+				"eoesFrom": "2031-06-30"
+			},
+			{
+				"name": "10",
+				"isEol": true,
+				"eolFrom": "2024-06-30",
+				"eoesFrom": "2029-06-30"
+			},
+			{
+				"name": "9",
+				"isEol": true,
+				"eolFrom": "2022-07-01",
+				"eoesFrom": "2027-06-30"
+			},
+			{
+				"name": "8",
+				"isEol": true,
+				"eolFrom": "2020-06-30",
+				"eoesFrom": "2025-06-30"
+			},
+			{
+				"name": "7",
+				"isEol": true,
+				"eolFrom": "2018-05-31",
+				"eoesFrom": "2020-06-30"
+			},
+			{ "name": "6", "isEol": true, "eolFrom": "2016-02-29" }
+		]
+	},
+	{
+		"name": "devuan",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "6", "isEol": false, "eolFrom": "2030-06-30" },
+			{ "name": "5", "isEol": false, "eolFrom": "2028-06-30" },
+			{ "name": "4", "isEol": true, "eolFrom": "2026-08-31" },
+			{ "name": "3", "isEol": true, "eolFrom": "2024-06-30" },
+			{ "name": "2", "isEol": true, "eolFrom": "2022-06-30" },
+			{ "name": "1", "isEol": true, "eolFrom": "2020-06-30" }
+		]
+	},
+	{
+		"name": "rhel",
+		"labels": { "eoes": "Extended Life Cycle Support" },
+		"releases": [
+			{
+				"name": "10",
+				"isEol": false,
+				"eolFrom": "2035-05-31",
+				"eoesFrom": "2039-05-31"
+			},
+			{
+				"name": "9",
+				"isEol": false,
+				"eolFrom": "2032-05-31",
+				"eoesFrom": "2036-05-31"
+			},
+			{
+				"name": "8",
+				"isEol": false,
+				"eolFrom": "2029-05-31",
+				"eoesFrom": "2033-05-31"
+			},
+			{
+				"name": "7",
+				"isEol": true,
+				"eolFrom": "2024-06-30",
+				"eoesFrom": "2029-05-31"
+			},
+			{
+				"name": "6",
+				"isEol": true,
+				"eolFrom": "2020-11-30",
+				"eoesFrom": "2024-06-30"
+			},
+			{
+				"name": "5",
+				"isEol": true,
+				"eolFrom": "2017-03-31",
+				"eoesFrom": "2020-11-30"
+			}
+		]
+	},
+	{
+		"name": "centos",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "8", "isEol": true, "eolFrom": "2021-12-31" },
+			{ "name": "7", "isEol": true, "eolFrom": "2024-06-30" },
+			{ "name": "6", "isEol": true, "eolFrom": "2020-11-30" },
+			{ "name": "5", "isEol": true, "eolFrom": "2017-03-31" }
+		]
+	},
+	{
+		"name": "centos-stream",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "10", "isEol": false, "eolFrom": "2030-05-31" },
+			{ "name": "9", "isEol": false, "eolFrom": "2027-05-31" },
+			{ "name": "8", "isEol": true, "eolFrom": "2024-05-31" }
+		]
+	},
+	{
+		"name": "almalinux",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "10", "isEol": false, "eolFrom": "2035-05-31" },
+			{ "name": "9", "isEol": false, "eolFrom": "2032-05-31" },
+			{ "name": "8", "isEol": false, "eolFrom": "2029-05-31" }
+		]
+	},
+	{
+		"name": "rocky-linux",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "10", "isEol": false, "eolFrom": "2035-05-31" },
+			{ "name": "9", "isEol": false, "eolFrom": "2032-05-31" },
+			{ "name": "8", "isEol": false, "eolFrom": "2029-05-31" }
+		]
+	},
+	{
+		"name": "oracle-linux",
+		"labels": { "eoes": "Extended Support" },
+		"releases": [
+			{
+				"name": "10",
+				"isEol": false,
+				"eolFrom": "2035-06-30",
+				"eoesFrom": "2038-06-30"
+			},
+			{
+				"name": "9",
+				"isEol": false,
+				"eolFrom": "2032-06-30",
+				"eoesFrom": "2035-06-30"
+			},
+			{
+				"name": "8",
+				"isEol": false,
+				"eolFrom": "2029-07-31",
+				"eoesFrom": "2032-07-31"
+			},
+			{
+				"name": "7",
+				"isEol": true,
+				"eolFrom": "2024-12-31",
+				"eoesFrom": "2029-07-31"
+			},
+			{
+				"name": "6",
+				"isEol": true,
+				"eolFrom": "2021-03-31",
+				"eoesFrom": "2024-12-31"
+			}
+		]
+	},
+	{
+		"name": "amazon-linux",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "2023", "isEol": false, "eolFrom": "2029-06-30" },
+			{ "name": "2", "isEol": true, "eolFrom": "2026-06-30" },
+			{ "name": "2018.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2017.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2017.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2016.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2016.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2015.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2015.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2014.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2014.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2013.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2013.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2012.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2012.03", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2011.09", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "2010.11", "isEol": true, "eolFrom": "2023-12-31" }
+		]
+	},
+	{
+		"name": "fedora",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "45", "isEol": false, "eolFrom": "2027-12-08" },
+			{ "name": "44", "isEol": false, "eolFrom": "2027-06-02" },
+			{ "name": "43", "isEol": true, "eolFrom": "2026-12-02" },
+			{ "name": "42", "isEol": true, "eolFrom": "2026-05-27" },
+			{ "name": "41", "isEol": true, "eolFrom": "2025-12-15" },
+			{ "name": "40", "isEol": true, "eolFrom": "2025-05-13" },
+			{ "name": "39", "isEol": true, "eolFrom": "2024-11-26" },
+			{ "name": "38", "isEol": true, "eolFrom": "2024-05-21" },
+			{ "name": "37", "isEol": true, "eolFrom": "2023-12-05" },
+			{ "name": "36", "isEol": true, "eolFrom": "2023-05-16" },
+			{ "name": "35", "isEol": true, "eolFrom": "2022-12-13" },
+			{ "name": "34", "isEol": true, "eolFrom": "2022-06-07" },
+			{ "name": "33", "isEol": true, "eolFrom": "2021-11-30" },
+			{ "name": "32", "isEol": true, "eolFrom": "2021-05-25" },
+			{ "name": "31", "isEol": true, "eolFrom": "2020-11-24" },
+			{ "name": "30", "isEol": true, "eolFrom": "2020-05-26" },
+			{ "name": "29", "isEol": true, "eolFrom": "2019-11-26" },
+			{ "name": "28", "isEol": true, "eolFrom": "2019-05-28" },
+			{ "name": "27", "isEol": true, "eolFrom": "2018-11-30" },
+			{ "name": "26", "isEol": true, "eolFrom": "2018-05-29" },
+			{ "name": "25", "isEol": true, "eolFrom": "2017-12-12" },
+			{ "name": "24", "isEol": true, "eolFrom": "2017-08-08" },
+			{ "name": "23", "isEol": true, "eolFrom": "2016-12-20" },
+			{ "name": "22", "isEol": true, "eolFrom": "2016-07-19" },
+			{ "name": "21", "isEol": true, "eolFrom": "2015-12-01" },
+			{ "name": "20", "isEol": true, "eolFrom": "2015-06-23" },
+			{ "name": "19", "isEol": true, "eolFrom": "2015-01-06" }
+		]
+	},
+	{
+		"name": "alpine-linux",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "3.25", "isEol": false, "eolFrom": "2028-11-01" },
+			{ "name": "3.24", "isEol": false, "eolFrom": "2028-06-01" },
+			{ "name": "3.23", "isEol": false, "eolFrom": "2027-11-01" },
+			{ "name": "3.22", "isEol": false, "eolFrom": "2027-05-01" },
+			{ "name": "3.21", "isEol": true, "eolFrom": "2026-11-01" },
+			{ "name": "3.20", "isEol": true, "eolFrom": "2026-04-01" },
+			{ "name": "3.19", "isEol": true, "eolFrom": "2025-11-01" },
+			{ "name": "3.18", "isEol": true, "eolFrom": "2025-05-09" },
+			{ "name": "3.17", "isEol": true, "eolFrom": "2024-11-22" },
+			{ "name": "3.16", "isEol": true, "eolFrom": "2024-05-23" },
+			{ "name": "3.15", "isEol": true, "eolFrom": "2023-11-01" },
+			{ "name": "3.14", "isEol": true, "eolFrom": "2023-05-01" },
+			{ "name": "3.13", "isEol": true, "eolFrom": "2022-11-01" },
+			{ "name": "3.12", "isEol": true, "eolFrom": "2022-05-01" },
+			{ "name": "3.11", "isEol": true, "eolFrom": "2021-11-01" },
+			{ "name": "3.10", "isEol": true, "eolFrom": "2021-05-01" },
+			{ "name": "3.9", "isEol": true, "eolFrom": "2020-11-01" },
+			{ "name": "3.8", "isEol": true, "eolFrom": "2020-05-01" },
+			{ "name": "3.7", "isEol": true, "eolFrom": "2019-11-01" },
+			{ "name": "3.6", "isEol": true, "eolFrom": "2019-05-01" },
+			{ "name": "3.5", "isEol": true, "eolFrom": "2018-11-01" },
+			{ "name": "3.4", "isEol": true, "eolFrom": "2018-05-01" },
+			{ "name": "3.3", "isEol": true, "eolFrom": "2017-11-01" },
+			{ "name": "3.2", "isEol": true, "eolFrom": "2017-05-01" },
+			{ "name": "3.1", "isEol": true, "eolFrom": "2016-11-01" },
+			{ "name": "3.0", "isEol": true, "eolFrom": "2016-05-01" },
+			{ "name": "2.7", "isEol": true, "eolFrom": "2015-11-01" },
+			{ "name": "2.6", "isEol": true, "eolFrom": "2015-05-01" }
+		]
+	},
+	{
+		"name": "opensuse",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "16.1", "isEol": false, "eolFrom": "2028-11-30" },
+			{ "name": "16.0", "isEol": false, "eolFrom": "2027-10-31" },
+			{ "name": "15.6", "isEol": true, "eolFrom": "2026-04-30" },
+			{ "name": "15.5", "isEol": true, "eolFrom": "2024-12-31" },
+			{ "name": "15.4", "isEol": true, "eolFrom": "2023-12-07" },
+			{ "name": "15.3", "isEol": true, "eolFrom": "2022-12-31" },
+			{ "name": "15.2", "isEol": true, "eolFrom": "2022-01-04" },
+			{ "name": "15.1", "isEol": true, "eolFrom": "2021-02-02" },
+			{ "name": "15.0", "isEol": true, "eolFrom": "2019-12-03" },
+			{ "name": "42.3", "isEol": true, "eolFrom": "2019-07-01" },
+			{ "name": "42.2", "isEol": true, "eolFrom": "2018-01-26" },
+			{ "name": "42.1", "isEol": true, "eolFrom": "2017-05-17" },
+			{ "name": "13.2", "isEol": true, "eolFrom": "2017-01-17" },
+			{ "name": "13.1", "isEol": true, "eolFrom": "2016-02-03" },
+			{ "name": "12.3", "isEol": true, "eolFrom": "2015-01-29" }
+		]
+	},
+	{
+		"name": "sles",
+		"labels": { "eoes": "Long Term Service Pack Support" },
+		"releases": [
+			{
+				"name": "16.1",
+				"isEol": false,
+				"eolFrom": "2028-11-30",
+				"eoesFrom": "2031-11-30"
+			},
+			{
+				"name": "16.0",
+				"isEol": false,
+				"eolFrom": "2027-11-30",
+				"eoesFrom": "2030-11-30"
+			},
+			{
+				"name": "15.7",
+				"isEol": false,
+				"eolFrom": "2031-07-31",
+				"eoesFrom": "2034-07-31"
+			},
+			{
+				"name": "15.6",
+				"isEol": true,
+				"eolFrom": "2025-12-31",
+				"eoesFrom": "2028-12-31"
+			},
+			{
+				"name": "15.5",
+				"isEol": true,
+				"eolFrom": "2024-12-31",
+				"eoesFrom": "2027-12-31"
+			},
+			{
+				"name": "15.4",
+				"isEol": true,
+				"eolFrom": "2023-12-31",
+				"eoesFrom": "2026-12-31"
+			},
+			{
+				"name": "15.3",
+				"isEol": true,
+				"eolFrom": "2022-12-31",
+				"eoesFrom": "2025-12-31"
+			},
+			{
+				"name": "15.2",
+				"isEol": true,
+				"eolFrom": "2021-12-31",
+				"eoesFrom": "2024-12-31"
+			},
+			{
+				"name": "12.5",
+				"isEol": true,
+				"eolFrom": "2024-10-31",
+				"eoesFrom": "2027-10-31"
+			},
+			{
+				"name": "15.1",
+				"isEol": true,
+				"eolFrom": "2021-01-31",
+				"eoesFrom": "2024-01-31"
+			},
+			{
+				"name": "12.4",
+				"isEol": true,
+				"eolFrom": "2020-06-30",
+				"eoesFrom": "2023-06-30"
+			},
+			{
+				"name": "15.0",
+				"isEol": true,
+				"eolFrom": "2019-12-31",
+				"eoesFrom": "2022-12-31"
+			},
+			{
+				"name": "12.3",
+				"isEol": true,
+				"eolFrom": "2019-06-30",
+				"eoesFrom": "2022-06-30"
+			},
+			{
+				"name": "12.2",
+				"isEol": true,
+				"eolFrom": "2018-03-31",
+				"eoesFrom": "2021-03-31"
+			},
+			{
+				"name": "12.1",
+				"isEol": true,
+				"eolFrom": "2017-05-31",
+				"eoesFrom": "2020-05-31"
+			},
+			{
+				"name": "11.4",
+				"isEol": true,
+				"eolFrom": "2019-03-31",
+				"eoesFrom": "2022-03-31"
+			},
+			{
+				"name": "12.0",
+				"isEol": true,
+				"eolFrom": "2016-06-30",
+				"eoesFrom": "2019-07-01"
+			},
+			{
+				"name": "11.3",
+				"isEol": true,
+				"eolFrom": "2016-01-31",
+				"eoesFrom": "2019-01-30"
+			}
+		]
+	},
+	{
+		"name": "linuxmint",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "27", "isEol": false, "eolFrom": "2031-04-30" },
+			{ "name": "22.3", "isEol": false, "eolFrom": "2029-04-30" },
+			{ "name": "lmde7", "isEol": false, "eolFrom": null },
+			{ "name": "22.2", "isEol": false, "eolFrom": "2029-04-30" },
+			{ "name": "22.1", "isEol": false, "eolFrom": "2029-04-30" },
+			{ "name": "22", "isEol": false, "eolFrom": "2029-04-30" },
+			{ "name": "21.3", "isEol": false, "eolFrom": "2027-04-30" },
+			{ "name": "lmde6", "isEol": true, "eolFrom": "2026-01-01" },
+			{ "name": "21.2", "isEol": false, "eolFrom": "2027-04-30" },
+			{ "name": "21.1", "isEol": false, "eolFrom": "2027-04-30" },
+			{ "name": "21", "isEol": false, "eolFrom": "2027-04-30" },
+			{ "name": "lmde5", "isEol": true, "eolFrom": "2024-07-01" },
+			{ "name": "20.3", "isEol": true, "eolFrom": "2025-04-30" },
+			{ "name": "20.2", "isEol": true, "eolFrom": "2025-04-30" },
+			{ "name": "20.1", "isEol": true, "eolFrom": "2025-04-30" },
+			{ "name": "20", "isEol": true, "eolFrom": "2025-04-30" },
+			{ "name": "lmde4", "isEol": true, "eolFrom": "2022-08-01" },
+			{ "name": "19.3", "isEol": true, "eolFrom": "2023-04-01" },
+			{ "name": "19.2", "isEol": true, "eolFrom": "2023-04-01" },
+			{ "name": "19.1", "isEol": true, "eolFrom": "2023-04-01" },
+			{ "name": "19", "isEol": true, "eolFrom": "2023-04-01" },
+			{ "name": "18.3", "isEol": true, "eolFrom": "2021-05-03" },
+			{ "name": "18.1", "isEol": true, "eolFrom": "2021-04-01" }
+		]
+	},
+	{
+		"name": "pop-os",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "26.04", "isEol": false, "eolFrom": "2031-05-29" },
+			{ "name": "24.04", "isEol": false, "eolFrom": "2029-05-31" },
+			{ "name": "22.04", "isEol": false, "eolFrom": "2027-04-25" },
+			{ "name": "21.10", "isEol": true, "eolFrom": "2022-07-24" },
+			{ "name": "21.04", "isEol": true, "eolFrom": "2022-03-13" },
+			{ "name": "20.10", "isEol": true, "eolFrom": "2021-09-28" },
+			{ "name": "20.04", "isEol": true, "eolFrom": "2025-04-30" },
+			{ "name": "19.10", "isEol": true, "eolFrom": "2020-07-29" },
+			{ "name": "19.04", "isEol": true, "eolFrom": "2020-01-18" },
+			{ "name": "18.10", "isEol": true, "eolFrom": "2019-07-19" },
+			{ "name": "18.04", "isEol": true, "eolFrom": "2023-04-30" },
+			{ "name": "17.10", "isEol": true, "eolFrom": "2018-07-29" }
+		]
+	},
+	{
+		"name": "nixos",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "26.11", "isEol": false, "eolFrom": "2027-06-30" },
+			{ "name": "26.05", "isEol": false, "eolFrom": "2026-12-31" },
+			{ "name": "25.11", "isEol": true, "eolFrom": "2026-06-30" },
+			{ "name": "25.05", "isEol": true, "eolFrom": "2025-12-31" },
+			{ "name": "24.11", "isEol": true, "eolFrom": "2025-06-30" },
+			{ "name": "24.05", "isEol": true, "eolFrom": "2024-12-31" },
+			{ "name": "23.11", "isEol": true, "eolFrom": "2024-06-30" },
+			{ "name": "23.05", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "22.11", "isEol": true, "eolFrom": "2023-06-30" },
+			{ "name": "22.05", "isEol": true, "eolFrom": "2022-12-31" },
+			{ "name": "21.11", "isEol": true, "eolFrom": "2022-06-30" },
+			{ "name": "21.05", "isEol": true, "eolFrom": "2021-12-31" },
+			{ "name": "20.09", "isEol": true, "eolFrom": "2021-06-30" },
+			{ "name": "20.03", "isEol": true, "eolFrom": "2020-10-30" },
+			{ "name": "19.09", "isEol": true, "eolFrom": "2020-04-30" },
+			{ "name": "19.03", "isEol": true, "eolFrom": "2019-10-30" },
+			{ "name": "18.09", "isEol": true, "eolFrom": "2019-04-30" },
+			{ "name": "18.03", "isEol": true, "eolFrom": "2018-10-30" },
+			{ "name": "17.09", "isEol": true, "eolFrom": "2018-04-30" },
+			{ "name": "17.03", "isEol": true, "eolFrom": "2017-10-30" },
+			{ "name": "16.09", "isEol": true, "eolFrom": "2017-04-30" },
+			{ "name": "16.03", "isEol": true, "eolFrom": "2016-10-30" },
+			{ "name": "15.09", "isEol": true, "eolFrom": "2016-04-30" },
+			{ "name": "14.12", "isEol": true, "eolFrom": "2015-09-30" },
+			{ "name": "14.04", "isEol": true, "eolFrom": "2015-01-31" }
+		]
+	},
+	{
+		"name": "mageia",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "10", "isEol": false, "eolFrom": "2028-03-31" },
+			{ "name": "9", "isEol": true, "eolFrom": "2026-09-30" },
+			{ "name": "8", "isEol": true, "eolFrom": "2023-11-30" },
+			{ "name": "7", "isEol": true, "eolFrom": "2021-06-30" },
+			{ "name": "6", "isEol": true, "eolFrom": "2019-09-30" },
+			{ "name": "5", "isEol": true, "eolFrom": "2017-12-31" },
+			{ "name": "4", "isEol": true, "eolFrom": "2015-09-19" }
+		]
+	},
+	{
+		"name": "freebsd",
+		"labels": { "eoes": null },
+		"releases": [
+			{ "name": "15.2", "isEol": false, "eolFrom": "2027-09-30" },
+			{ "name": "14.5", "isEol": false, "eolFrom": "2027-06-30" },
+			{ "name": "15.1", "isEol": false, "eolFrom": "2027-03-31" },
+			{ "name": "14.4", "isEol": false, "eolFrom": "2026-12-31" },
+			{ "name": "15.0", "isEol": true, "eolFrom": "2026-09-30" },
+			{ "name": "15", "isEol": false, "eolFrom": "2029-12-31" },
+			{ "name": "14.3", "isEol": true, "eolFrom": "2026-06-30" },
+			{ "name": "13.5", "isEol": true, "eolFrom": "2026-04-30" },
+			{ "name": "14.2", "isEol": true, "eolFrom": "2025-09-30" },
+			{ "name": "13.4", "isEol": true, "eolFrom": "2025-06-30" },
+			{ "name": "14.1", "isEol": true, "eolFrom": "2025-03-31" },
+			{ "name": "13.3", "isEol": true, "eolFrom": "2024-12-31" },
+			{ "name": "14.0", "isEol": true, "eolFrom": "2024-09-30" },
+			{ "name": "14", "isEol": false, "eolFrom": "2028-11-30" },
+			{ "name": "13.2", "isEol": true, "eolFrom": "2024-06-30" },
+			{ "name": "12.4", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "13.1", "isEol": true, "eolFrom": "2023-07-31" },
+			{ "name": "12.3", "isEol": true, "eolFrom": "2023-03-31" },
+			{ "name": "13.0", "isEol": true, "eolFrom": "2022-08-31" },
+			{ "name": "13", "isEol": true, "eolFrom": "2026-04-30" },
+			{ "name": "12.2", "isEol": true, "eolFrom": "2022-03-31" },
+			{ "name": "11.4", "isEol": true, "eolFrom": "2021-09-30" },
+			{ "name": "12.1", "isEol": true, "eolFrom": "2021-01-31" },
+			{ "name": "11.3", "isEol": true, "eolFrom": "2020-09-30" },
+			{ "name": "12.0", "isEol": true, "eolFrom": "2020-02-29" },
+			{ "name": "12", "isEol": true, "eolFrom": "2023-12-31" },
+			{ "name": "11.2", "isEol": true, "eolFrom": "2019-10-31" },
+			{ "name": "10.4", "isEol": true, "eolFrom": "2018-10-31" },
+			{ "name": "11.1", "isEol": true, "eolFrom": "2018-09-30" },
+			{ "name": "11.0", "isEol": true, "eolFrom": "2017-11-30" },
+			{ "name": "11", "isEol": true, "eolFrom": "2021-09-30" },
+			{ "name": "10.3", "isEol": true, "eolFrom": "2018-04-30" },
+			{ "name": "10.2", "isEol": true, "eolFrom": "2016-12-31" },
+			{ "name": "10.1", "isEol": true, "eolFrom": "2016-12-31" },
+			{ "name": "9.3", "isEol": true, "eolFrom": "2016-12-31" },
+			{ "name": "10.0", "isEol": true, "eolFrom": "2015-02-28" },
+			{ "name": "10", "isEol": true, "eolFrom": "2018-10-31" },
+			{ "name": "8.4", "isEol": true, "eolFrom": "2015-08-01" },
+			{ "name": "9", "isEol": true, "eolFrom": "2016-12-31" },
+			{ "name": "8", "isEol": true, "eolFrom": "2015-08-01" }
+		]
+	},
+	{
+		"name": "windows",
+		"labels": { "eoes": "Extended Security Updates" },
+		"releases": [
+			{ "name": "11-26h2-e", "isEol": false, "eolFrom": "2029-10-09" },
+			{ "name": "11-26h2-w", "isEol": false, "eolFrom": "2028-10-10" },
+			{ "name": "11-26h1-e", "isEol": false, "eolFrom": "2029-03-13" },
+			{ "name": "11-26h1-w", "isEol": false, "eolFrom": "2028-03-14" },
+			{ "name": "11-25h2-e", "isEol": false, "eolFrom": "2028-10-10" },
+			{ "name": "11-25h2-w", "isEol": false, "eolFrom": "2027-10-12" },
+			{ "name": "11-24h2-iot-lts", "isEol": false, "eolFrom": "2034-10-10" },
+			{ "name": "11-24h2-e-lts", "isEol": false, "eolFrom": "2029-10-09" },
+			{ "name": "11-24h2-e", "isEol": false, "eolFrom": "2027-10-12" },
+			{ "name": "11-24h2-w", "isEol": true, "eolFrom": "2026-10-13" },
+			{ "name": "11-23h2-e", "isEol": true, "eolFrom": "2026-11-10" },
+			{ "name": "11-23h2-w", "isEol": true, "eolFrom": "2025-11-11" },
+			{
+				"name": "10-22h2",
+				"isEol": true,
+				"eolFrom": "2025-10-14",
+				"eoesFrom": "2028-10-10"
+			},
+			{ "name": "11-22h2-e", "isEol": true, "eolFrom": "2025-10-14" },
+			{ "name": "11-22h2-w", "isEol": true, "eolFrom": "2024-10-08" },
+			{ "name": "10-21h2-iot-lts", "isEol": false, "eolFrom": "2032-01-13" },
+			{
+				"name": "10-21h2-e-lts",
+				"isEol": false,
+				"eolFrom": "2027-01-12",
+				"eoesFrom": "2030-01-08"
+			},
+			{ "name": "10-21h2-e", "isEol": true, "eolFrom": "2024-06-11" },
+			{ "name": "10-21h2-w", "isEol": true, "eolFrom": "2023-06-13" },
+			{ "name": "11-21h2-e", "isEol": true, "eolFrom": "2024-10-08" },
+			{ "name": "11-21h2-w", "isEol": true, "eolFrom": "2023-10-10" },
+			{ "name": "10-21h1", "isEol": true, "eolFrom": "2022-12-13" },
+			{ "name": "10-20h2-e", "isEol": true, "eolFrom": "2023-05-09" },
+			{ "name": "10-20h2-w", "isEol": true, "eolFrom": "2022-05-10" },
+			{ "name": "10-2004", "isEol": true, "eolFrom": "2021-12-14" },
+			{ "name": "10-1909-e", "isEol": true, "eolFrom": "2022-05-10" },
+			{ "name": "10-1909-w", "isEol": true, "eolFrom": "2021-05-11" },
+			{ "name": "10-1903", "isEol": true, "eolFrom": "2020-12-08" },
+			{ "name": "10-1809-e-lts", "isEol": false, "eolFrom": "2029-01-09" },
+			{ "name": "10-1809-e", "isEol": true, "eolFrom": "2021-05-11" },
+			{ "name": "10-1809-w", "isEol": true, "eolFrom": "2020-11-10" },
+			{ "name": "10-1803-e", "isEol": true, "eolFrom": "2021-05-11" },
+			{ "name": "10-1803-w", "isEol": true, "eolFrom": "2019-11-12" },
+			{ "name": "10-1709-e", "isEol": true, "eolFrom": "2020-10-13" },
+			{ "name": "10-1709-w", "isEol": true, "eolFrom": "2019-04-09" },
+			{ "name": "10-1703-e", "isEol": true, "eolFrom": "2019-10-08" },
+			{ "name": "10-1703-w", "isEol": true, "eolFrom": "2018-10-09" },
+			{
+				"name": "10-1607-e-lts",
+				"isEol": true,
+				"eolFrom": "2026-10-13",
+				"eoesFrom": "2029-10-09"
+			},
+			{ "name": "10-1607-e", "isEol": true, "eolFrom": "2019-04-09" },
+			{ "name": "10-1607-w", "isEol": true, "eolFrom": "2018-04-10" },
+			{ "name": "10-1511", "isEol": true, "eolFrom": "2017-10-10" },
+			{ "name": "10-1507-e-lts", "isEol": true, "eolFrom": "2025-10-14" },
+			{ "name": "10-1507", "isEol": true, "eolFrom": "2017-05-09" },
+			{ "name": "10-1507-iot", "isEol": true, "eolFrom": "2020-11-10" },
+			{ "name": "8.1", "isEol": true, "eolFrom": "2023-01-10" },
+			{ "name": "8", "isEol": true, "eolFrom": "2016-01-12" },
+			{ "name": "7-sp1", "isEol": true, "eolFrom": "2020-01-14" },
+			{ "name": "6-sp2", "isEol": true, "eolFrom": "2017-04-11" }
+		]
+	},
+	{
+		"name": "windows-server",
+		"labels": { "eoes": "Extended Security Updates" },
+		"releases": [
+			{ "name": "2025", "isEol": false, "eolFrom": "2034-11-14" },
+			{ "name": "23h2-ac", "isEol": true, "eolFrom": "2026-05-12" },
+			{ "name": "2022", "isEol": false, "eolFrom": "2031-10-14" },
+			{ "name": "20h2-sac", "isEol": true, "eolFrom": "2022-08-09" },
+			{ "name": "2004-sac", "isEol": true, "eolFrom": "2021-12-14" },
+			{ "name": "1909-sac", "isEol": true, "eolFrom": "2021-05-11" },
+			{ "name": "1903-sac", "isEol": true, "eolFrom": "2020-12-08" },
+			{ "name": "1809-sac", "isEol": true, "eolFrom": "2020-11-10" },
+			{ "name": "2019", "isEol": false, "eolFrom": "2029-01-09" },
+			{ "name": "1803-sac", "isEol": true, "eolFrom": "2019-11-12" },
+			{ "name": "1709-sac", "isEol": true, "eolFrom": "2019-04-09" },
+			{
+				"name": "2016",
+				"isEol": false,
+				"eolFrom": "2027-01-12",
+				"eoesFrom": "2030-01-08"
+			},
+			{
+				"name": "2012-r2",
+				"isEol": true,
+				"eolFrom": "2023-10-10",
+				"eoesFrom": "2026-10-13"
+			},
+			{
+				"name": "2012",
+				"isEol": true,
+				"eolFrom": "2023-10-10",
+				"eoesFrom": "2026-10-13"
+			},
+			{
+				"name": "2008-r2-sp1",
+				"isEol": true,
+				"eolFrom": "2020-01-14",
+				"eoesFrom": "2023-01-10"
+			},
+			{
+				"name": "2008-sp2",
+				"isEol": true,
+				"eolFrom": "2020-01-14",
+				"eoesFrom": "2023-01-10"
+			},
+			{ "name": "2003-sp2", "isEol": true, "eolFrom": "2015-07-14" }
+		]
+	}
+]
