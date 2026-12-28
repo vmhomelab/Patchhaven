@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 )
@@ -195,22 +196,36 @@ func (p *proxmox) StartDelete(ctx context.Context, ref, name string) (string, er
 }
 
 func (p *proxmox) HasSnapshot(ctx context.Context, ref, name string) (bool, error) {
+	snapshots, err := p.ListSnapshots(ctx, ref)
+	return slices.ContainsFunc(snapshots, func(s Snapshot) bool { return s.Name == name }), err
+}
+
+func (p *proxmox) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, error) {
 	g, err := p.guest(ctx, ref)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	var snapshots []struct {
-		Name string `json:"name"`
+	var found []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		SnapTime    int64  `json:"snaptime"`
 	}
-	if err := p.do(ctx, http.MethodGet, g.path()+"/snapshot", nil, &snapshots); err != nil {
-		return false, err
+	if err := p.do(ctx, http.MethodGet, g.path()+"/snapshot", nil, &found); err != nil {
+		return nil, err
 	}
-	for _, s := range snapshots {
-		if s.Name == name {
-			return true, nil
+	snapshots := []Snapshot{}
+	for _, s := range found {
+		// "current" is the running state and not a snapshot.
+		if s.Name == "current" {
+			continue
 		}
+		snapshot := Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description)}
+		if s.SnapTime > 0 {
+			snapshot.CreatedAt = time.Unix(s.SnapTime, 0)
+		}
+		snapshots = append(snapshots, snapshot)
 	}
-	return false, nil
+	return snapshots, nil
 }
 
 func (p *proxmox) TaskDone(ctx context.Context, task string) (bool, error, error) {

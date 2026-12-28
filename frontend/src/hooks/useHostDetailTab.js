@@ -11,6 +11,7 @@ export const HOST_DETAIL_TABS = [
 	"reporting",
 	"docker",
 	"patching",
+	"snapshots",
 	"compliance",
 	"terminal",
 	"rdp",

@@ -77,6 +77,13 @@ JOIN hypervisors h ON h.id = s.hypervisor_id
 WHERE s.delete_after IS NOT NULL
 ORDER BY s.created_at DESC;
 
+-- name: ListExistingVMSnapshotsOfHost :many
+SELECT s.*, h.name AS hypervisor_name
+FROM vm_snapshots s
+JOIN hypervisors h ON h.id = s.hypervisor_id
+WHERE s.host_id = sqlc.arg('host_id')::text AND s.delete_after IS NOT NULL
+ORDER BY s.created_at DESC;
+
 -- name: CountExistingVMSnapshots :many
 SELECT hypervisor_id::text AS hypervisor_id, COUNT(*)::int AS count
 FROM vm_snapshots

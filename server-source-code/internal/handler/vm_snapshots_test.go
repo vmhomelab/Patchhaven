@@ -41,6 +41,7 @@ func newVMSnapshotHandler(t *testing.T) (*patchScriptFixture, *VMSnapshotsHandle
 	f.router.Get("/host-vms", h.ListHostVMs)
 	f.router.Put("/host-vms/{hostId}", h.SetHostVM)
 	f.router.Delete("/host-vms/{hostId}", h.ResetHostVM)
+	f.router.Get("/host-vms/{hostId}/snapshots", h.ListHostSnapshots)
 	f.router.Get("/snapshots", h.ListSnapshots)
 	f.router.Delete("/snapshots/{id}", h.DeleteSnapshot)
 	return f, h
@@ -164,9 +165,18 @@ func TestVMIsChosenByHand(t *testing.T) {
 	if m, _ := vm().(map[string]any); m["name"] != "web" || m["manual"] != true {
 		t.Errorf("vm = %v", vm())
 	}
+	pve.Guests[100].Snapshots = []string{"mine"}
+	out := f.want(http.StatusOK, "GET", "/host-vms/"+host+"/snapshots", "patcher", nil)
+	if s := out["snapshots"].([]any)[0].(map[string]any); s["name"] != "mine" || s["own"] != nil || s["created_at"] != "2026-12-01T08:00:00Z" || s["expires_at"] != nil {
+		t.Errorf("snapshot = %v", s)
+	}
 	f.want(http.StatusNoContent, "DELETE", "/host-vms/"+host, "boss", nil)
 	if vm() != nil {
 		t.Errorf("vm = %v", vm())
+	}
+	out = f.want(http.StatusOK, "GET", "/host-vms/"+host+"/snapshots", "patcher", nil)
+	if out["vm"] != nil || len(out["snapshots"].([]any)) != 0 {
+		t.Errorf("without a VM: %v", out)
 	}
 }
 

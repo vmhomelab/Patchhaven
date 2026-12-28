@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -402,6 +403,31 @@ func (h *VMSnapshotsHandler) ListSnapshots(w http.ResponseWriter, r *http.Reques
 	JSON(w, http.StatusOK, map[string]any{"snapshots": out})
 }
 
+// ListHostSnapshots handles GET /patching/host-vms/{hostId}/snapshots.
+func (h *VMSnapshotsHandler) ListHostSnapshots(w http.ResponseWriter, r *http.Request) {
+	found, err := h.snapshots.ForHost(r.Context(), h.db.DB(r.Context()), chi.URLParam(r, "hostId"))
+	if err != nil {
+		h.fail(w, "list snapshots of a host", err)
+		return
+	}
+	list := make([]map[string]any, len(found.Snapshots))
+	for i, s := range found.Snapshots {
+		one := map[string]any{
+			"name": s.Name, "description": s.Description, "hypervisor_name": s.Hypervisor, "listed": s.Listed,
+			"created_at": timeToISOPtr(s.CreatedAt), "expires_at": timeToISOPtr(s.ExpiresAt), "own": nil,
+		}
+		if o := s.Own; o != nil {
+			one["own"] = map[string]any{"id": o.ID, "patch_run_id": o.PatchRunID, "status": o.Status, "error_message": o.ErrorMessage, "delete_after": pgTimeToISOPtr(o.DeleteAfter)}
+		}
+		list[i] = one
+	}
+	out := map[string]any{"vm": nil, "snapshots": list, "problem": found.Problem}
+	if found.VM != nil {
+		out["vm"] = map[string]any{"name": found.VM.VmName, "ref": found.VM.VmRef, "manual": found.VM.Manual, "hypervisor_name": found.Hypervisor}
+	}
+	JSON(w, http.StatusOK, out)
+}
+
 // DeleteSnapshot handles DELETE /patching/snapshots/{id}. The queue deletes it within a minute.
 func (h *VMSnapshotsHandler) DeleteSnapshot(w http.ResponseWriter, r *http.Request) {
 	q := h.db.DB(r.Context()).Queries
@@ -421,6 +447,10 @@ func (h *VMSnapshotsHandler) DeleteSnapshot(w http.ResponseWriter, r *http.Reque
 	}
 	h.record(r, "vm_snapshot_deleted", map[string]any{"snapshot_id": s.ID, "name": s.Name, "vm_name": s.VmName, "host_id": s.HostID})
 	JSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+}
+
+func timeToISOPtr(t time.Time) *string {
+	return pgTimeToISOPtr(pgtype.Timestamp{Time: t, Valid: !t.IsZero()})
 }
 
 func (h *VMSnapshotsHandler) fail(w http.ResponseWriter, action string, err error) {

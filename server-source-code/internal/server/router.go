@@ -706,6 +706,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/host-vms", vmSnapshotsHandler.ListHostVMs)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Post("/patching/host-vms/match", vmSnapshotsHandler.MatchHostVMs)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Put("/patching/host-vms/{hostId}", vmSnapshotsHandler.SetHostVM)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/host-vms/{hostId}/snapshots", vmSnapshotsHandler.ListHostSnapshots)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/host-vms/{hostId}", vmSnapshotsHandler.ResetHostVM)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/snapshots", vmSnapshotsHandler.ListSnapshots)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/snapshots/{id}", vmSnapshotsHandler.DeleteSnapshot)

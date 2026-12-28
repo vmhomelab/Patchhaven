@@ -38,6 +38,9 @@ func TestContabo(t *testing.T) {
 		t.Fatalf("vms = %+v", vms)
 	}
 	createAndDelete(t, c, "100")
+	if list, err := c.ListSnapshots(t.Context(), "100"); err != nil || !list[0].ExpiresAt.Equal(contabotest.Taken.AddDate(0, 0, 30)) {
+		t.Errorf("snapshots = %+v, %v", list, err)
+	}
 	if srv.SignIns != 1 {
 		t.Errorf("signed in %d times", srv.SignIns)
 	}

@@ -14,10 +14,11 @@ export const snapshotBody = ({ keepDays, optional }) => ({
 
 export const daysLabel = (days) => `${days} day${days === 1 ? "" : "s"}`;
 
-export const useHypervisors = () =>
+export const useHypervisors = (enabled = true) =>
 	useQuery({
 		queryKey: ["patching-hypervisors"],
 		queryFn: patchingAPI.getHypervisors,
+		enabled,
 	});
 
 // Chooses whether a snapshot of the VM is taken before patching. It is hidden while there is

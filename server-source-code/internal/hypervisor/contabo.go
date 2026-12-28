@@ -61,8 +61,11 @@ func (i contaboInstance) vm() VM {
 }
 
 type contaboSnapshot struct {
-	SnapshotID string `json:"snapshotId"`
-	Name       string `json:"name"`
+	SnapshotID     string `json:"snapshotId"`
+	Name           string `json:"name"`
+	Description    string `json:"description"`
+	CreatedDate    string `json:"createdDate"`
+	AutoDeleteDate string `json:"autoDeleteDate"`
 }
 
 func newContabo(cfg Config, u *url.URL) *contabo {
@@ -220,21 +223,32 @@ func instanceError(err error) error {
 }
 
 func (c *contabo) ListVMs(ctx context.Context) ([]VM, error) {
-	var vms []VM
+	instances, err := contaboList[contaboInstance](ctx, c, "")
+	if err != nil {
+		return nil, err
+	}
+	vms := make([]VM, len(instances))
+	for i, instance := range instances {
+		vms[i] = instance.vm()
+	}
+	return vms, nil
+}
+
+// contaboList fetches all pages of a list.
+func contaboList[T any](ctx context.Context, c *contabo, path string) ([]T, error) {
+	var all []T
 	for page := 1; page <= contaboMaxPages; page++ {
-		var instances []contaboInstance
-		pages, err := c.do(ctx, http.MethodGet, fmt.Sprintf("?page=%d&size=%d", page, contaboPageSize), nil, &instances)
+		var items []T
+		pages, err := c.do(ctx, http.MethodGet, fmt.Sprintf("%s?page=%d&size=%d", path, page, contaboPageSize), nil, &items)
 		if err != nil {
 			return nil, err
 		}
-		for _, i := range instances {
-			vms = append(vms, i.vm())
-		}
-		if page >= pages || len(instances) == 0 {
+		all = append(all, items...)
+		if page >= pages || len(items) == 0 {
 			break
 		}
 	}
-	return vms, nil
+	return all, nil
 }
 
 func (c *contabo) VM(ctx context.Context, ref string) (VM, error) {
@@ -275,6 +289,25 @@ func (c *contabo) snapshot(ctx context.Context, ref, name string) (string, error
 func (c *contabo) HasSnapshot(ctx context.Context, ref, name string) (bool, error) {
 	id, err := c.snapshot(ctx, ref, name)
 	return id != "", err
+}
+
+func (c *contabo) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, error) {
+	path, err := instancePath(ref)
+	if err != nil {
+		return nil, err
+	}
+	found, err := contaboList[contaboSnapshot](ctx, c, path+"/snapshots")
+	if err != nil {
+		return nil, instanceError(err)
+	}
+	snapshots := make([]Snapshot, len(found))
+	for i, s := range found {
+		snapshots[i] = Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description)}
+		// A date that cannot be read is left out.
+		snapshots[i].CreatedAt, _ = time.Parse(time.RFC3339, s.CreatedDate)
+		snapshots[i].ExpiresAt, _ = time.Parse(time.RFC3339, s.AutoDeleteDate)
+	}
+	return snapshots, nil
 }
 
 // timedOut reports whether Contabo did not answer in time. It may still carry the request out.

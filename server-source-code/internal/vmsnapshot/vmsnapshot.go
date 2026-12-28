@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -42,6 +43,7 @@ const (
 const (
 	createTimeout    = 30 * time.Minute
 	deleteTimeout    = 6 * time.Hour
+	listTimeout      = 20 * time.Second // shorter than the request that waits for it
 	retryDelete      = time.Hour
 	forgetMissingVM  = 7 * 24 * time.Hour
 	maxDeletes       = 3 // at a time on one hypervisor, because deleting causes disk load
@@ -259,6 +261,91 @@ func (s *Service) assigned(ctx context.Context, d *database.DB, hostID string) (
 		return target{}, errNoVM
 	}
 	return target{}, fmt.Errorf("%s: %w", h.Name, err)
+}
+
+// HostSnapshot is a snapshot of the VM a host runs in. Own is nil when Patchhaven did not take
+// it, and Listed is false when only Patchhaven says that it exists.
+type HostSnapshot struct {
+	hypervisor.Snapshot
+	Hypervisor string
+	Own        *db.ListExistingVMSnapshotsOfHostRow
+	Listed     bool
+}
+
+// HostSnapshots is what is known about the snapshots of a host.
+type HostSnapshots struct {
+	// VM is nil when the host is not assigned to one.
+	VM *db.GetHostVMRow
+	// Hypervisor is the name of the connection to the server the VM runs on.
+	Hypervisor string
+	Snapshots  []HostSnapshot
+	// Problem says why the server could not be asked.
+	Problem string
+}
+
+// ForHost lists the snapshots of the VM that a host runs in, those of others included.
+func (s *Service) ForHost(ctx context.Context, d *database.DB, hostID string) (HostSnapshots, error) {
+	var out HostSnapshots
+	own, err := d.Queries.ListExistingVMSnapshotsOfHost(ctx, hostID)
+	if err != nil {
+		return out, err
+	}
+	link, err := d.Queries.GetHostVM(ctx, hostID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return out, err
+	}
+	var found []hypervisor.Snapshot
+	if err == nil {
+		h, err := d.Queries.GetHypervisor(ctx, link.HypervisorID)
+		if err != nil {
+			return out, err
+		}
+		found, err = s.listSnapshots(ctx, d, hostID)
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		if !errors.Is(err, errNoVM) {
+			out.VM, out.Hypervisor = &link, h.Name
+			if err != nil {
+				out.Problem = *errorText(err)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, snapshot := range found {
+		one := HostSnapshot{Snapshot: snapshot, Hypervisor: out.Hypervisor, Listed: true}
+		for i := range own {
+			if own[i].Name == snapshot.Name && *own[i].HypervisorID == link.HypervisorID && own[i].VmRef == link.VmRef {
+				one.Own = &own[i]
+				seen[own[i].ID] = true
+			}
+		}
+		out.Snapshots = append(out.Snapshots, one)
+	}
+	for i := range own {
+		o := &own[i]
+		asked := out.VM != nil && out.Problem == "" && *o.HypervisorID == link.HypervisorID && o.VmRef == link.VmRef
+		// One that the server does not have is still being created, or somebody has deleted it.
+		if seen[o.ID] || o.Status == StatusFailed || asked && o.Status != StatusCreating {
+			continue
+		}
+		out.Snapshots = append(out.Snapshots, HostSnapshot{
+			Snapshot: hypervisor.Snapshot{Name: o.Name, CreatedAt: o.CreatedAt.Time}, Hypervisor: o.HypervisorName, Own: o,
+		})
+	}
+	slices.SortStableFunc(out.Snapshots, func(a, b HostSnapshot) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, nil
+}
+
+func (s *Service) listSnapshots(ctx context.Context, d *database.DB, hostID string) ([]hypervisor.Snapshot, error) {
+	ctx, cancel := context.WithTimeout(ctx, listTimeout)
+	defer cancel()
+	t, err := s.assigned(ctx, d, hostID)
+	if err != nil {
+		return nil, err
+	}
+	defer t.client.Close()
+	return t.client.ListSnapshots(ctx, t.vm.Ref)
 }
 
 // Progress says how the snapshot of a run is getting on.

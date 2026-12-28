@@ -63,6 +63,10 @@ func createAndDelete(t *testing.T, c Client, ref string) {
 	waitForTask(t, c, task)
 	has("patchmon-1", false)
 	has("later", true)
+	list, err := c.ListSnapshots(ctx, ref)
+	if err != nil || len(list) != 1 || list[0].Name != "later" || list[0].CreatedAt.IsZero() || list[0].Description == "" {
+		t.Fatalf("ListSnapshots = %+v, %v", list, err)
+	}
 }
 
 func TestProxmox(t *testing.T) {

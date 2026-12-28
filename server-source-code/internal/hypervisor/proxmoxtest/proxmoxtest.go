@@ -12,7 +12,11 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
+
+// Taken is when every snapshot was taken, according to the server.
+var Taken = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 
 // The API token the server accepts.
 const (
@@ -90,7 +94,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+guest+"/snapshot", s.guest(func(w http.ResponseWriter, _ *http.Request, g *Guest) {
 		list := []map[string]any{{"name": "current"}}
 		for _, name := range g.Snapshots {
-			list = append(list, map[string]any{"name": name})
+			list = append(list, map[string]any{"name": name, "description": "about " + name + "\n", "snaptime": Taken.Unix()})
 		}
 		reply(w, list)
 	}))

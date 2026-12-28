@@ -708,6 +708,7 @@ The tab strip is context-aware. Some tabs only appear under certain conditions:
 | **Reporting** | Conditional | Hidden when global alerts are off. |
 | **Docker** | Conditional | Only when the host has reported a working Docker integration. Gated by the `docker` module; shows a PLUS badge if your plan doesn't have it. |
 | **Patching** | Yes | Gated by the `patching` module; shows a tier badge if your plan doesn't have it. |
+| **Snapshots** | Conditional | The [snapshots](#vm-snapshots) of the VM this host runs in. Shown once a connection to Proxmox VE, vSphere or Contabo is set up. |
 | **Compliance** | Conditional | Only when the host has reported the compliance integration. Gated by the `compliance` module. |
 | **Terminal** | Yes | Browser-based SSH. Windows hosts need OpenSSH Server enabled. Gated by the `ssh_terminal` module. |
 | **RDP** | Windows hosts only | Browser-based RDP via Guacamole. Gated by the `rdp` module. |
@@ -2337,6 +2338,8 @@ At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/
 | Another operation locks the VM, such as a backup | Patchhaven tries again for up to 30 minutes |
 | No VM is found, or the snapshot fails | The run fails and nothing is installed, unless you chose **Also patch hosts without a snapshot** |
 | The snapshot cannot be deleted | Patchhaven tries again every hour and shows the reason under **Patching → Snapshots** |
+
+The **Snapshots** tab on the page of a host lists all snapshots its VM has at the moment, with those taken by other people or tools. It only shows them: delete Patchhaven's own ones under **Patching → Snapshots**, and the others on the server. If the server does not answer, only Patchhaven's own ones are listed.
 
 - **A snapshot is not a backup.** It lies on the same storage as the VM and grows while it exists. Leave enough free space, and do not keep it longer than you need.
 - **To roll back**, use the interface of Proxmox, vSphere or Contabo. Everything the VM has written since the snapshot is lost.

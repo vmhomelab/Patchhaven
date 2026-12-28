@@ -363,6 +363,72 @@ func (q *Queries) ListExistingVMSnapshots(ctx context.Context) ([]ListExistingVM
 	return items, nil
 }
 
+const listExistingVMSnapshotsOfHost = `-- name: ListExistingVMSnapshotsOfHost :many
+SELECT s.id, s.patch_run_id, s.host_id, s.host_name, s.hypervisor_id, s.vm_ref, s.vm_name, s.name, s.status, s.task_ref, s.error_message, s.delete_after, s.next_attempt_at, s.completed_at, s.deleted_at, s.created_at, h.name AS hypervisor_name
+FROM vm_snapshots s
+JOIN hypervisors h ON h.id = s.hypervisor_id
+WHERE s.host_id = $1::text AND s.delete_after IS NOT NULL
+ORDER BY s.created_at DESC
+`
+
+type ListExistingVMSnapshotsOfHostRow struct {
+	ID             string           `json:"id"`
+	PatchRunID     *string          `json:"patch_run_id"`
+	HostID         *string          `json:"host_id"`
+	HostName       string           `json:"host_name"`
+	HypervisorID   *string          `json:"hypervisor_id"`
+	VmRef          string           `json:"vm_ref"`
+	VmName         string           `json:"vm_name"`
+	Name           string           `json:"name"`
+	Status         string           `json:"status"`
+	TaskRef        string           `json:"task_ref"`
+	ErrorMessage   *string          `json:"error_message"`
+	DeleteAfter    pgtype.Timestamp `json:"delete_after"`
+	NextAttemptAt  pgtype.Timestamp `json:"next_attempt_at"`
+	CompletedAt    pgtype.Timestamp `json:"completed_at"`
+	DeletedAt      pgtype.Timestamp `json:"deleted_at"`
+	CreatedAt      pgtype.Timestamp `json:"created_at"`
+	HypervisorName string           `json:"hypervisor_name"`
+}
+
+func (q *Queries) ListExistingVMSnapshotsOfHost(ctx context.Context, hostID string) ([]ListExistingVMSnapshotsOfHostRow, error) {
+	rows, err := q.db.Query(ctx, listExistingVMSnapshotsOfHost, hostID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExistingVMSnapshotsOfHostRow
+	for rows.Next() {
+		var i ListExistingVMSnapshotsOfHostRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PatchRunID,
+			&i.HostID,
+			&i.HostName,
+			&i.HypervisorID,
+			&i.VmRef,
+			&i.VmName,
+			&i.Name,
+			&i.Status,
+			&i.TaskRef,
+			&i.ErrorMessage,
+			&i.DeleteAfter,
+			&i.NextAttemptAt,
+			&i.CompletedAt,
+			&i.DeletedAt,
+			&i.CreatedAt,
+			&i.HypervisorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHostsForVMMatch = `-- name: ListHostsForVMMatch :many
 SELECT h.id, h.friendly_name, h.network_interfaces, v.hypervisor_id, v.vm_ref, v.vm_name, v.manual
 FROM hosts h

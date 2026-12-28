@@ -573,6 +573,7 @@ type Querier interface {
 	ListExistingHostApiIDs(ctx context.Context, dollar_1 []string) ([]string, error)
 	// Snapshots that are on a hypervisor, or may be.
 	ListExistingVMSnapshots(ctx context.Context) ([]ListExistingVMSnapshotsRow, error)
+	ListExistingVMSnapshotsOfHost(ctx context.Context, hostID string) ([]ListExistingVMSnapshotsOfHostRow, error)
 	ListHostBlockedUpdates(ctx context.Context, hostID string) ([]ListHostBlockedUpdatesRow, error)
 	ListHostCommands(ctx context.Context, arg ListHostCommandsParams) ([]ListHostCommandsRow, error)
 	ListHostGroups(ctx context.Context) ([]HostGroup, error)

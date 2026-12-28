@@ -13,9 +13,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+// Taken is when every snapshot was taken, according to the server.
+var Taken = time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
 
 // The credentials the server accepts.
 const (
@@ -35,8 +39,11 @@ type Instance struct {
 
 // Snapshot is a snapshot of a VPS.
 type Snapshot struct {
-	ID   string `json:"snapshotId"`
-	Name string `json:"name"`
+	ID          string    `json:"snapshotId"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	Created     time.Time `json:"createdDate"`
+	AutoDelete  time.Time `json:"autoDeleteDate"`
 }
 
 // Server is the stand-in. Hold Mu to change it.
@@ -118,7 +125,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		s.next++
-		snap := Snapshot{ID: fmt.Sprintf("snap%d", s.next), Name: body.Name}
+		snap := Snapshot{ID: fmt.Sprintf("snap%d", s.next), Name: body.Name, Description: body.Description, Created: Taken, AutoDelete: Taken.AddDate(0, 0, 30)}
 		s.carryOut(func() { i.Snapshots = append(i.Snapshots, snap) })
 		answer(w, http.StatusCreated, map[string]any{"data": []Snapshot{snap}})
 	}))

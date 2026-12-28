@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/vmware/govmomi/fault"
@@ -125,7 +127,8 @@ func (v *vsphere) StartSnapshot(ctx context.Context, ref, name, description stri
 	return task.Reference().Value, nil
 }
 
-func (v *vsphere) findSnapshot(ctx context.Context, ref, name string) (*types.ManagedObjectReference, error) {
+// snapshots returns the snapshots of a VM, which form a tree, as a list.
+func (v *vsphere) snapshots(ctx context.Context, ref string) ([]types.VirtualMachineSnapshotTree, error) {
 	var m mo.VirtualMachine
 	if err := property.DefaultCollector(v.client).RetrieveOne(ctx, v.ref(ref), []string{"snapshot"}, &m); err != nil {
 		return nil, vsphereError(err)
@@ -133,19 +136,36 @@ func (v *vsphere) findSnapshot(ctx context.Context, ref, name string) (*types.Ma
 	if m.Snapshot == nil {
 		return nil, nil
 	}
-	var find func([]types.VirtualMachineSnapshotTree) *types.ManagedObjectReference
-	find = func(trees []types.VirtualMachineSnapshotTree) *types.ManagedObjectReference {
-		for _, t := range trees {
-			if t.Name == name {
-				return &t.Snapshot
-			}
-			if found := find(t.ChildSnapshotList); found != nil {
-				return found
-			}
-		}
-		return nil
+	list := slices.Clone(m.Snapshot.RootSnapshotList)
+	for i := 0; i < len(list); i++ {
+		list = append(list, list[i].ChildSnapshotList...)
 	}
-	return find(m.Snapshot.RootSnapshotList), nil
+	return list, nil
+}
+
+func (v *vsphere) findSnapshot(ctx context.Context, ref, name string) (*types.ManagedObjectReference, error) {
+	list, err := v.snapshots(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		if s.Name == name {
+			return &s.Snapshot, nil
+		}
+	}
+	return nil, nil
+}
+
+func (v *vsphere) ListSnapshots(ctx context.Context, ref string) ([]Snapshot, error) {
+	list, err := v.snapshots(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	snapshots := make([]Snapshot, len(list))
+	for i, s := range list {
+		snapshots[i] = Snapshot{Name: s.Name, Description: strings.TrimSpace(s.Description), CreatedAt: s.CreateTime}
+	}
+	return snapshots, nil
 }
 
 func (v *vsphere) HasSnapshot(ctx context.Context, ref, name string) (bool, error) {

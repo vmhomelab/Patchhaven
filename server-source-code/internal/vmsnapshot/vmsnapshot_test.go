@@ -341,3 +341,60 @@ func TestSnapshotAtContabo(t *testing.T) {
 	run = f.run(f.host("vps2", "00:50:56:00:00:01"))
 	f.prepare(run, Failed, "Too many snapshots")
 }
+
+func TestSnapshotsOfAHost(t *testing.T) {
+	f := newFixture(t)
+	host := f.host("web", "BC:24:11:00:00:01")
+	list := func() HostSnapshots {
+		t.Helper()
+		out, err := f.s.ForHost(context.Background(), f.d, host)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := list(); got.VM != nil || got.Problem != "" || len(got.Snapshots) != 0 {
+		t.Fatalf("not assigned: %+v", got)
+	}
+	run := f.run(host)
+	f.pve.Hold = true
+	f.prepare(run, Waiting, "")
+	if got := list(); len(got.Snapshots) != 1 || got.Snapshots[0].Listed || got.Snapshots[0].Own.Status != StatusCreating {
+		t.Fatalf("being created: %+v", got)
+	}
+	f.pve.Hold = false
+	f.prepare(run, Done, "")
+	f.pve.Guests[100].Snapshots = append(f.pve.Guests[100].Snapshots, "mine")
+	got := list()
+	if got.VM == nil || got.VM.VmName != "web" || got.Hypervisor != "pve" || len(got.Snapshots) != 2 {
+		t.Fatalf("snapshots = %+v", got)
+	}
+	for _, s := range got.Snapshots {
+		if !s.Listed || s.Description == "" || (s.Own == nil) != (s.Name == "mine") || s.Own != nil && *s.Own.PatchRunID != run.ID {
+			t.Errorf("snapshot = %+v", s)
+		}
+	}
+	// Somebody deletes the one of Patchhaven on the server.
+	f.pve.Guests[100].Snapshots = []string{"mine"}
+	if got := list(); len(got.Snapshots) != 1 || got.Snapshots[0].Own != nil {
+		t.Errorf("deleted on the server: %+v", got)
+	}
+	// Without the server, at least the own ones are known.
+	f.pve.Close()
+	if got := list(); got.VM == nil || got.Problem == "" || len(got.Snapshots) != 1 || got.Snapshots[0].Own == nil || got.Snapshots[0].Listed {
+		t.Errorf("server is off: %+v", got)
+	}
+}
+
+func TestSnapshotsOfAnotherVMAreNotShown(t *testing.T) {
+	f := newFixture(t)
+	host := f.host("web", "BC:24:11:00:00:01")
+	if _, err := f.s.Match(context.Background(), f.d); err != nil {
+		t.Fatal(err)
+	}
+	f.pve.Guests[100].Snapshots = []string{"mine"}
+	f.pve.Guests[100].MAC = "BC:24:11:00:00:09"
+	if got, err := f.s.ForHost(context.Background(), f.d, host); err != nil || got.VM != nil || len(got.Snapshots) != 0 {
+		t.Errorf("the VM no longer has the address of the host: %+v, %v", got, err)
+	}
+}

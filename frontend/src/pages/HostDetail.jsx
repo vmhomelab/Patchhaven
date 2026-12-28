@@ -8,6 +8,7 @@ import {
 	ArrowUp,
 	ArrowUpDown,
 	Calendar,
+	Camera,
 	CheckCircle,
 	CheckCircle2,
 	ChevronLeft,
@@ -55,6 +56,7 @@ import {
 	ConfigVersionValue,
 	HostIdentityBanners,
 } from "../components/host/HostIdentity";
+import HostSnapshots from "../components/host/HostSnapshots";
 import RebootHostModal from "../components/host/RebootHostModal";
 import ServicesDownBanner from "../components/host/ServicesDownBanner";
 import InlineEdit from "../components/InlineEdit";
@@ -62,6 +64,7 @@ import InlineMultiGroupEdit from "../components/InlineMultiGroupEdit";
 import { PackageListDisplay } from "../components/PackageListDisplay";
 import { PatchRunStatusBadge } from "../components/PatchRunStatusBadge";
 import PatchWizard from "../components/PatchWizard";
+import { useHypervisors } from "../components/patching/SnapshotFields";
 import RdpViewer from "../components/RdpViewer";
 import SshTerminal from "../components/SshTerminal";
 import TierBadge from "../components/TierBadge";
@@ -190,6 +193,7 @@ const HostDetail = () => {
 	const [showPatchConfirmModal, setShowPatchConfirmModal] = useState(false);
 	const [showRebootModal, setShowRebootModal] = useState(false);
 	const [showMobileActions, setShowMobileActions] = useState(false);
+	const [showMobileSnapshots, setShowMobileSnapshots] = useState(false);
 
 	// Ref to track component mount state for setTimeout cleanup
 	const isMountedRef = useRef(true);
@@ -928,6 +932,8 @@ const HostDetail = () => {
 	})();
 
 	const diskThreshold = useDiskThreshold();
+	const { data: hypervisors = [] } = useHypervisors(hasModule("patching"));
+	const showSnapshots = hasModule("patching") && hypervisors.length > 0;
 
 	// update_interval drives the Reporting pill threshold (×1 = green→amber,
 	// ×2 = amber→red). Default 60 matches the backend default.
@@ -2188,6 +2194,26 @@ const HostDetail = () => {
 							)}
 						</div>
 					)}
+					{showSnapshots && (
+						<div className="card p-4 space-y-4">
+							{/* Mounted on demand, because it asks the hypervisor. */}
+							<button
+								type="button"
+								onClick={() => setShowMobileSnapshots((open) => !open)}
+								aria-expanded={showMobileSnapshots}
+								className="w-full flex items-center justify-between text-lg font-semibold text-secondary-900 dark:text-white"
+							>
+								<span className="flex items-center gap-2">
+									<Camera className="h-5 w-5 text-primary-600" />
+									Snapshots
+								</span>
+								<span className="text-sm font-medium text-primary-600 dark:text-primary-400">
+									{showMobileSnapshots ? "Hide" : "Show"}
+								</span>
+							</button>
+							{showMobileSnapshots && <HostSnapshots hostId={hostId} />}
+						</div>
+					)}
 					{/* Host Info Card */}
 					<div className="card p-4">
 						<h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-4 flex items-center gap-2">
@@ -3128,6 +3154,19 @@ const HostDetail = () => {
 								<TierBadge tier={getRequiredTier("patching")} />
 							)}
 						</button>
+						{showSnapshots && (
+							<button
+								type="button"
+								onClick={() => handleTabChange("snapshots")}
+								className={`px-4 py-2 text-sm font-medium ${
+									activeTab === "snapshots"
+										? "text-primary-600 dark:text-primary-400 border-b-2 border-primary-500"
+										: "text-secondary-500 dark:text-white hover:text-secondary-700 dark:hover:text-primary-400"
+								}`}
+							>
+								Snapshots
+							</button>
+						)}
 						{/* Compliance tab — only surfaced when the host has OpenSCAP
 						    installed. MAX badge shown when module is absent. */}
 						{integrationsData?.data?.integrations?.compliance && (
@@ -4903,6 +4942,13 @@ const HostDetail = () => {
 								)}
 							</div>
 						)}
+
+						{activeTab === "snapshots" &&
+							(hasModule("patching") ? (
+								<HostSnapshots hostId={hostId} />
+							) : (
+								<UpgradeRequiredContent module="patching" variant="inline" />
+							))}
 
 						{/* Compliance - same card styling as Agent queue tab */}
 						{activeTab === "compliance" && !hasModule("compliance") && (

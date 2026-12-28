@@ -252,6 +252,10 @@ export const patchingAPI = {
 			.then((res) => res.data),
 	resetHostVm: (hostId) =>
 		api.delete(`/patching/host-vms/${encodeURIComponent(hostId)}`),
+	getHostSnapshots: (hostId) =>
+		api
+			.get(`/patching/host-vms/${encodeURIComponent(hostId)}/snapshots`)
+			.then((res) => res.data),
 	getSnapshots: () =>
 		api.get("/patching/snapshots").then((res) => res.data.snapshots),
 	deleteSnapshot: (id) =>

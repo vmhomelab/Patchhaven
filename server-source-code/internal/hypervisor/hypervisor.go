@@ -57,6 +57,15 @@ type VM struct {
 	MACs []string
 }
 
+// Snapshot is a snapshot of a VM, whoever took it.
+type Snapshot struct {
+	Name        string
+	Description string
+	CreatedAt   time.Time // zero when unknown
+	// ExpiresAt is when the provider deletes it by itself, or zero.
+	ExpiresAt time.Time
+}
+
 // Client talks to one hypervisor.
 type Client interface {
 	ListVMs(ctx context.Context) ([]VM, error)
@@ -66,6 +75,7 @@ type Client interface {
 	StartSnapshot(ctx context.Context, ref, name, description string) (task string, err error)
 	StartDelete(ctx context.Context, ref, name string) (task string, err error)
 	HasSnapshot(ctx context.Context, ref, name string) (bool, error)
+	ListSnapshots(ctx context.Context, ref string) ([]Snapshot, error)
 	// TaskDone reports whether a task has ended. taskErr says why it failed, err why its
 	// state could not be read.
 	TaskDone(ctx context.Context, task string) (done bool, taskErr, err error)
