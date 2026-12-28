@@ -19,21 +19,23 @@ This is the day-to-day usage guide for Patchhaven administrators and operators w
 - [Chapter 8: Patching Overview](#patching-overview)
 - [Chapter 9: Running a Patch](#running-a-patch)
 - [Chapter 10: Patch Policies and Scheduling](#patch-policies-and-scheduling)
-- [Chapter 11: Patch History and Live Logs](#patch-history-and-live-logs)
-- [Chapter 12: Enabling Docker Integration](#enabling-docker-integration)
-- [Chapter 13: Docker Inventory Tour](#docker-inventory-tour)
-- [Chapter 14: Compliance Overview](#compliance-overview)
-- [Chapter 15: Running Compliance Scans](#running-compliance-scans)
-- [Chapter 16: Compliance Results and Remediation](#results-and-remediation)
-- [Chapter 17: Alerts Overview](#alerts-overview)
-- [Chapter 18: Notification Destinations](#notification-destinations)
-- [Chapter 19: Notification Routes and Delivery Log](#notification-routes-and-delivery-log)
-- [Chapter 20: Scheduled Reports](#scheduled-reports)
-- [Chapter 21: Web SSH Terminal](#web-ssh-terminal)
-- [Chapter 22: RDP via Guacamole](#rdp-via-guacamole)
-- [Chapter 23: AI Terminal Assistant](#ai-terminal-assistant)
-- [Chapter 24: Users, Roles, and RBAC](#users-and-roles-rbac)
-- [Chapter 25: Two-Factor Authentication](#two-factor-authentication)
+- [Chapter 11: Schedules, Exclusions, Scripts, and Snapshots](#schedules-exclusions-scripts-snapshots)
+- [Chapter 12: Patch History and Live Logs](#patch-history-and-live-logs)
+- [Chapter 13: Enabling Docker Integration](#enabling-docker-integration)
+- [Chapter 14: Docker Inventory Tour](#docker-inventory-tour)
+- [Chapter 15: Compliance Overview](#compliance-overview)
+- [Chapter 16: Running Compliance Scans](#running-compliance-scans)
+- [Chapter 17: Compliance Results and Remediation](#results-and-remediation)
+- [Chapter 18: Alerts Overview](#alerts-overview)
+- [Chapter 19: Notification Destinations](#notification-destinations)
+- [Chapter 20: Notification Routes and Delivery Log](#notification-routes-and-delivery-log)
+- [Chapter 21: Scheduled Reports](#scheduled-reports)
+- [Chapter 22: Web SSH Terminal](#web-ssh-terminal)
+- [Chapter 23: RDP via Guacamole](#rdp-via-guacamole)
+- [Chapter 24: VM Console](#vm-console)
+- [Chapter 25: AI Terminal Assistant](#ai-terminal-assistant)
+- [Chapter 26: Users, Roles, and RBAC](#users-and-roles-rbac)
+- [Chapter 27: Two-Factor Authentication](#two-factor-authentication)
 
 ---
 
@@ -67,12 +69,16 @@ Patchhaven uses a lightweight agent model:
 | **Host Management** | Host inventory, grouping, and OS detail tracking |
 | **Package Tracking** | Package inventory, outdated package counts, and repository tracking per host |
 | **Compliance Scanning** | OpenSCAP CIS Benchmark scans and Docker Bench for Security (scheduled or on-demand) |
-| **Docker Monitoring** | Container discovery and status tracking across your hosts |
+| **Patching** | Updates on demand with dry-run and approval, or by [recurring schedule](#recurring-patch-schedules), with restarts if you allow them |
+| **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo, and a [service check](#service-check) afterwards |
+| **Docker** | Container discovery and status tracking, and [container updates](#updating-a-container) by hand or automatically |
+| **Disk Usage** | Usage of every volume, with an alert when [disk space](#disk-usage) runs low |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
 | **Software Inventory** | Every installed program on every Linux, FreeBSD and Windows host, with version, publisher and install date, searchable and exportable as CSV, plus a page per host with its hardware, disks and network |
-| **Windows Remote Actions** | Uninstall and block Windows updates, run PowerShell, and reboot hosts from the browser |
-| **Remote Access** | In-browser RDP via Guacamole and SSH terminal with AI-assisted analysis |
-| **AI Analysis** | AI-powered assistance inside the SSH terminal |
+| **Remote Actions** | Reboot hosts from the browser; on Windows also uninstall and block updates and run PowerShell |
+| **Agent Settings** | Change the settings of a host's agent [on its page](#agent-settings-tab) instead of in `config.yml` |
+| **Remote Access** | In-browser RDP via Guacamole, SSH terminal, and the [console of a VM](#vm-console) |
+| **AI Analysis** | AI-powered assistance inside the SSH terminal, with a cloud provider or a [model you host yourself](#ai-local-models) |
 | **Users & Auth** | Multi-user accounts with roles, permissions, and RBAC |
 | **OIDC SSO** | Single Sign-On via external identity providers (e.g. Authentik, Keycloak, Entra ID) |
 | **TOTP 2FA** | Time-based one-time password two-factor authentication |
@@ -369,7 +375,13 @@ In 1.4.x these lived inside Settings. In 2.0 they've moved to more natural homes
 - **Event Rules** (routing alerts to destinations): `/reporting` → **Event Rules** tab
 - **Delivery Log**: `/reporting` → **Delivery Log** tab
 - **Scheduled Reports**: `/reporting` → **Scheduled Reports** tab
-- **Patch Policies** (scheduling, approval rules, exclusions): `/patching?tab=policies`
+- **Patch Policies** (when a run starts, and hosts a policy leaves out): `/patching?tab=policies`
+- **Recurring schedules**: `/patching?tab=schedules`
+- **Package exclusions**: `/patching?tab=exclusions`
+- **Scripts before and after patching**: `/patching?tab=scripts`
+- **Connections to Proxmox VE, vSphere and Contabo**, and the snapshots: `/patching?tab=snapshots`
+- **Automatic container updates**: `/docker` → **Automatic updates**
+- **Settings of a single agent**: the page of the host → **Integrations** tab → [Agent Settings](#agent-settings-tab)
 
 The Settings sidebar doesn't list them because the pages where you actually use them (Reporting and Patching) are the right home for them. The permissions are unchanged: `can_manage_notifications`, `can_manage_alerts`, `can_manage_patching` still control who sees each area.
 
@@ -514,6 +526,10 @@ On Windows the command is a PowerShell snippet that downloads the installer via 
 - **Use curl instead of Invoke-WebRequest (if download fails)**: switches to `curl.exe` for the download, useful when corporate endpoint-protection tooling breaks `Invoke-WebRequest`.
 
 The Windows command must be run in an **elevated PowerShell** (Run as Administrator).
+
+#### Allow remote access and scripts
+
+**Allow switching remote access and scripts on from here** is offered for every operating system. Tick it if you want to switch SSH proxy, RDP proxy, PowerShell and patch scripts on for this host in the web UI later. It switches nothing on by itself. Without it, the administrator of the host has to allow this on the host once; see [Agent Settings](#agent-settings-tab).
 
 #### Copy
 
@@ -666,6 +682,8 @@ The top of the page has four main areas:
 
 **Suspended machines catch up on their own.** A laptop or VM does not run its report timer while it is asleep, so it wakes up with an amber Reporting pill (red, while it was still asleep and its WebSocket was down). When an agent connects and the host has not reported within its update interval, the server asks it for a fresh report within the following minute, so the pill clears without anyone pressing **Fetch Report**. The same applies to a host that was powered off, or cut off by a network outage. Hosts that keep reporting on schedule are unaffected.
 
+If services that ran before patching or a restart do not run any more, a red banner above the tabs lists them. See [Service Check](#service-check).
+
 If there's a pending patch run awaiting a fresh post-patch report, you'll see an **Awaiting inventory report** chip that links to the run.
 
 #### Action buttons (top right)
@@ -767,11 +785,21 @@ Hardware and OS specifics collected on each report:
 - **Kernel version**, **SELinux status** (Linux hosts only), **architecture**, **package manager**.
 - **CPU** model, socket/core counts, frequency.
 - **Memory**: total, used, free, swap (formatted in GiB).
-- **Storage / disk layout**.
+- **Disk usage**: every volume, see [below](#disk-usage).
 - **Hardware vendor, product, serial number** (where the agent can read it).
 - **SSG (OpenSCAP) version** when the compliance integration is enabled.
 
 This tab is read-only. All values come from the agent report.
+
+<a id="disk-usage"></a>
+
+#### Disk usage
+
+Each volume has a bar with its free and total space. The bar turns yellow in the last 10 points below the threshold, and red with a **Low space** badge above it. The threshold is 90% unless you change it for **Low Disk Space** under **Reporting → Alert Lifecycle**. Above it, Patchhaven also raises [an alert](#per-alert-type-configuration).
+
+Read-only volumes, such as CD-ROMs, show their size and a **Read-only** badge instead of a bar and never raise an alert.
+
+The **Disk** column on the **Hosts** page shows the fullest volume of each host. Click its heading to sort the hosts by it. The numbers are as old as the host's last update.
 
 ### Agent Activity
 
@@ -967,6 +995,7 @@ A copy-ready install command for this host, pre-populated with its API ID and AP
 
 - **Force install (bypass broken packages)**: Linux / FreeBSD only.
 - **Self-signed certificate (SSL bypass)**: turns off certificate checks for the installation and for the installed agent.
+- **Allow switching remote access and scripts on from here**: lets you change the locked [agent settings](#agent-settings-tab) of this host in the web UI.
 - **Use curl instead of Invoke-WebRequest**: Windows only, workaround for hosts where PowerShell's downloader is blocked.
 
 Click **Copy**. You're automatically moved to the **Waiting for Connection** screen, which polls until the agent connects and sends its first report. This is identical to step 4 of the Add Host wizard.
@@ -997,6 +1026,10 @@ Quick reference for the most-asked "how do I…" questions:
 | Restart a host | Page header → **Reboot** |
 | Run a PowerShell command or script | **Remote Actions** tab → **PowerShell** |
 | Remove a Windows update that causes problems | **Remote Actions** tab → **Installed Windows updates** → **Uninstall** |
+| Switch SSH, RDP, PowerShell or patch scripts on | **Integrations** tab → [Agent Settings](#agent-settings-tab) |
+| See how full the disks are | **System** tab → **Disk Usage** |
+| See the snapshots of the VM | **Snapshots** tab |
+| Reach a VM whose network or agent does not work | **Console** tab |
 | Permanently remove the host | Page header → trash icon |
 
 ### Mobile Layout
@@ -1141,6 +1174,7 @@ Groups are a **selector** across the product. Wherever a workflow asks "which ho
 - When you build a patch run, the target picker offers **Host** or **Host group** as the target type.
 - Choosing a host group expands the target to every current member at the time the run is queued.
 - Patch policies can be assigned to a host group, so a host added to the group automatically picks up that policy. The policy decides when a run someone triggers on that host actually executes; it does not start runs on its own.
+- [Recurring schedules](#recurring-patch-schedules) do start runs, for every host that is in the group at that time. [Package exclusions](#package-exclusions) can apply to a group too.
 
 For the full patching flow, see the Patching chapter.
 
@@ -1570,9 +1604,10 @@ Both halves of the feature are gated by a capability module. If the module is no
 | UI area | Required module |
 |---|---|
 | Patching dashboard, Runs & History, trigger a patch run, approve, stop, retry | `patching` |
-| Policies tab, policy assignments, exclusions, scheduled runs | `patching_policies` |
+| Exclusions, Scripts and Snapshots tabs | `patching` |
+| Schedules tab, Policies tab, policy assignments and host exclusions | `patching_policies` |
 
-Fleet-wide the Patching page is hidden from the sidebar when `patching` is not enabled. The Policies tab inside the page is shown with a tier badge when `patching` is enabled but `patching_policies` is not.
+Fleet-wide the Patching page is hidden from the sidebar when `patching` is not enabled. The Schedules and Policies tabs inside the page are shown with a tier badge when `patching` is enabled but `patching_policies` is not.
 
 ---
 
@@ -1586,6 +1621,8 @@ Patching uses two RBAC permissions on top of the module gate:
 | Trigger a run, approve, retry validation, stop, delete a run | `can_manage_patching` | `POST /patching/trigger`, `POST /patching/runs/{id}/approve`, etc. |
 | View policies | `can_view_hosts` | `GET /patching/policies` |
 | Create, edit, delete policies and policy assignments / exclusions | `can_manage_patching` | `POST/PUT/DELETE /patching/policies/*` |
+
+Schedules, package exclusions, scripts and snapshots have [their own table](#schedules-exclusions-scripts-snapshots).
 
 If your role has `can_view_hosts` but not `can_manage_patching`, you will see the Patching page read-only. The action buttons (Patch all, Approve, Stop, Delete) either do not appear or return a 403.
 
@@ -1635,7 +1672,7 @@ Each policy has a **delay type**:
 
 - **Immediate**: run as soon as the task is dequeued.
 - **Delayed**: wait N minutes after the trigger before running (useful for "give me 30 minutes to change my mind").
-- **Fixed time**: run at a specific wall-clock time (`HH:MM`) interpreted as local time in the **organization timezone** (Settings → General → Timezone). Used for maintenance windows.
+- **Fixed time**: run at a specific wall-clock time (`HH:MM`) interpreted as local time in the **organization timezone** (`TIMEZONE` under **Settings → Environment**). Used for maintenance windows.
 
 Policies are assigned to **hosts** or **host groups**. You can also add per-host **exclusions** to carve specific hosts out of a group-assigned policy. See [Patch Policies and Scheduling](#patch-policies-and-scheduling) for full details.
 
@@ -1852,7 +1889,7 @@ One failed item does not stop the others. The run ends **Failed** if any item fa
 
 ##### Restarts
 
-**Patchhaven never restarts a Windows host.** When an update needs a restart:
+**A patch run you start never restarts a Windows host.** Only a [schedule](#recurring-patch-schedules) with **Restart hosts that need it afterwards** and the **Reboot** button on the page of the host do. When an update needs a restart:
 
 - Run Detail shows a banner: "A restart is required to finish installing updates." and the item's **Restart** column is marked.
 - The host is flagged as needing a reboot as soon as the run ends, without waiting for the next report, and a `patch_reboot_required` notification is sent.
@@ -1860,7 +1897,7 @@ One failed item does not stop the others. The run ends **Failed** if any item fa
 - An app upgrade that finished while the app was open may leave some files to be replaced at the next restart. That item is marked as needing a restart with "Installed; some files will be replaced at the next restart."
 - An update that has installed and is waiting for the restart shows as **pending restart** in the host's package list and is not offered again.
 
-Restart the host when it suits you. If a restart is still pending from an earlier install, Windows may refuse further installs; those items end **Skipped** with "Restart pending from an earlier install; restart the host and run again."
+Restart the host when it suits you, for example with **Reboot** on its page. If a restart is still pending from an earlier install, Windows may refuse further installs; those items end **Skipped** with "Restart pending from an earlier install; restart the host and run again."
 
 ##### Stopping a run, and long runs
 
@@ -1909,7 +1946,7 @@ The terminal pane on Run Detail shows Windows Update and winget progress instead
 
 There are two ways into patching from the left-hand navigation:
 
-1. **Patching** (top-level sidebar item): the fleet-wide view. This is the page described in [Running a Patch](#running-a-patch), [Patch Policies and Scheduling](#patch-policies-and-scheduling), and [Patch History and Live Logs](#patch-history-and-live-logs).
+1. **Patching** (top-level sidebar item): the fleet-wide view. This is the page described in [Running a Patch](#running-a-patch), [Patch Policies and Scheduling](#patch-policies-and-scheduling), [Schedules, Exclusions, Scripts, and Snapshots](#schedules-exclusions-scripts-snapshots), and [Patch History and Live Logs](#patch-history-and-live-logs).
 2. **Hosts → *select a host* → Patching tab**: the per-host view. Start a **Patch all** run for that host, watch its packages list, open any previous patch run for this host. The tab is hidden when the `patching` module is disabled.
 
 You can also enter the Patching UI from:
@@ -1941,6 +1978,7 @@ See [Running a Patch](#running-a-patch) for the step-by-step operator walkthroug
 
 - [Running a Patch](#running-a-patch): step-by-step, from trigger through live log to "patched".
 - [Patch Policies and Scheduling](#patch-policies-and-scheduling): configure when patches actually run.
+- [Schedules, Exclusions, Scripts, and Snapshots](#schedules-exclusions-scripts-snapshots): patch regularly, hold packages back, and prepare hosts for a run.
 - [Patch History and Live Logs](#patch-history-and-live-logs): work with the Runs & History table and live terminal output.
 - Release Notes: 2.0.0: the release that introduced the patching module.
 
@@ -1983,9 +2021,13 @@ The wizard has a fixed six-step sequence, but it auto-skips steps that have no d
 | 5 | **Approval** | `patch_package` only. Choose "Approve & Patch now" or "Submit for approval". Hidden in Approve mode. |
 | 6 | **Submit** | Always shown. Final per-host summary and the fire button. |
 
-The first step you see also offers [scripts before and after patching](#patch-scripts), if any exist and your role has `can_run_scripts`.
+The first step you see also offers, where it applies:
 
-It also offers a [snapshot of the VM before patching](#vm-snapshots), once a connection to Proxmox VE, vSphere or Contabo is set up.
+- [Scripts before and after patching](#patch-scripts), if any exist and your role has `can_run_scripts`.
+- A [snapshot of the VM before patching](#vm-snapshots), once a connection to Proxmox VE, vSphere or Contabo is set up.
+- **Update these packages anyway**, if you selected [excluded packages](#package-exclusions). For **Patch all** it only says that excluded packages are left out.
+
+When you approve an existing run, these choices are not offered. The run keeps what was chosen when it was created.
 
 Navigation is forward-only through the wizard; the **Back** button steps through enabled steps and skips the hidden ones.
 
@@ -2195,7 +2237,7 @@ A **patch policy** controls *when* an approved patch run actually fires on a hos
 
 A policy never starts a run by itself. To patch hosts regularly, use a [recurring schedule](#recurring-patch-schedules). A policy only affects runs that a user triggers (from the Patching wizard, **Patch all** on a host, or the Packages page): it decides whether each run executes immediately, after a delay, or at the next fixed time. Assigning a policy with a fixed time of 01:00 to a host therefore does nothing until someone queues a run for that host.
 
-This page walks through the policy model, how effective policies are resolved, the Settings UI, and how policies interact with run triggers.
+This page walks through the policy model, how effective policies are resolved, the Policies tab, and how policies interact with run triggers.
 
 ---
 
@@ -2216,176 +2258,7 @@ If `patching_policies` is not enabled, the **Policies** tab on the Patching page
 
 ### Where Policies Live in the UI
 
-There are two equivalent entry points, both showing the same policy list with the same editor:
-
-- **Patching page → Policies tab**: the main view. Lists every policy, shows schedule type and assignment count, and lets you expand a policy to manage its assignments and exclusions inline.
-- **Settings → Patch Management**: the admin-centric view, identical in function, kept so patch policies are discoverable alongside other operational settings.
-
-Both pages are backed by the same `/api/v1/patching/policies` endpoints, so any change you make in one is visible immediately in the other.
-
----
-
-<a id="recurring-patch-schedules"></a>
-
-### Recurring Schedules
-
-A schedule installs updates regularly, without anyone starting or approving the run. Open **Patching → Schedules** and click **Create schedule**.
-
-| Setting | What it does |
-|---|---|
-| Repeat and time | Every day, on chosen weekdays, or on one day of the month (1 to 28). The time is in the organization timezone. |
-| Host groups, hosts | Who is patched. Group membership is looked up at every start, so new members are included automatically. |
-| Updates | Security updates only, or all updates. Applications on Windows (winget) are a separate choice. |
-| Restart hosts that need it afterwards | Restarts a host after a successful run if the host reports that a restart is needed. Also needs the `can_manage_hosts` permission. |
-| Scripts before and after patching | Runs [scripts](#patch-scripts) on each host around the installation. Creating, changing and starting such a schedule also needs the `can_run_scripts` permission. |
-| Take a snapshot of the VM before patching | Takes a [snapshot](#vm-snapshots) of each VM first and deletes it after the number of days you choose. |
-| Skip hosts that stay offline longer than | A host that is offline at the start is patched when it comes back within this time. After that, its run is cancelled until the next time. |
-
-**Run now** starts an active schedule within a minute. The list shows the next run, what the last run did, and why hosts were skipped. The runs themselves are under **Runs & History**, with the schedule under *Initiated by*. Hosts that were not patched are listed there too: as completed with *Nothing to install* if no security updates were pending, or as cancelled with the reason if the host was skipped.
-
-What to know before you use it:
-
-- **Patch policies do not apply** to runs of a schedule. The schedule alone decides when they start.
-- **Security updates only** installs what the host's last report listed as pending security updates. Arch Linux hosts are skipped, because Arch does not support partial upgrades.
-- **All hosts of a schedule start at the same time.** Use several schedules at different times for hosts that must not be down together, such as cluster members.
-- **The host that runs Patchhaven** can be part of a schedule too. If it restarts, Patchhaven is away for that time, so give it a schedule of its own, later than the others.
-- **Restarts** happen one minute after the host has reported that it needs one, and no later than 6 hours after the run was started. A host whose run failed is not restarted. The restart is listed in the host's **Remote Actions** tab.
-- If the Patchhaven server was off at the start time, the schedule is made up for within the time set for offline hosts. Otherwise it is marked as missed.
-- When the clocks change, a schedule still runs once. A time that does not exist that night, such as 02:30, moves one hour later.
-
-Viewing schedules needs `can_view_hosts`, changing and starting them needs `can_manage_patching`. Both need the `patching_policies` module.
-
----
-
-<a id="package-exclusions"></a>
-
-### Excluding Packages from Updates
-
-An exclusion keeps Linux packages at their installed version, for example `postgresql*` or `docker-ce` on the hosts of one group. Open **Patching → Exclusions** and click **Create exclusion**. Enter one package per line; `*` stands for any characters. An exclusion applies to host groups, single hosts, or all Linux hosts. If several apply to a host, all of them count.
-
-Exclusions apply to every patch run, whether a user or a schedule starts it. They are looked up when the run is sent to the host, so a change also applies to runs that are still waiting.
-
-- **To update an excluded package anyway**, select it on the Packages page and tick **Update these packages anyway** in the first step of the wizard. Without that, it is left out. Over the API, send `include_excluded: true`.
-- **Packages that need a newer version of an excluded one** are skipped as well. On openSUSE Tumbleweed, **Patch all** fails in that case and installs nothing; exclude those packages too.
-- **Excluded packages are still listed as outdated**, also when they have security updates.
-- Nothing is changed permanently on the host. Updates that someone or something else starts there, such as `unattended-upgrades`, are not affected.
-- **An agent that is too old** does not start the run, and the run fails after a few minutes. Update the agent first.
-- **FreeBSD, and Patch all on Univention Corporate Server**, cannot leave packages out. If an excluded package is installed there, the run fails and nothing is installed.
-- Arch Linux does not support partial upgrades, so excluding packages there is at your own risk.
-- For Windows updates, use **Do not install this update again** on the host instead.
-
-Viewing exclusions needs `can_view_hosts`, changing them needs `can_manage_patching`.
-
----
-
-<a id="patch-scripts"></a>
-
-### Scripts Before and After Patching
-
-Patchhaven can run a script on a host right before it installs updates and another one right after, for example a backup first and a check of the services afterwards. Create the scripts under **Patching → Scripts**, then choose them in the first step of the patch wizard or in a [recurring schedule](#recurring-patch-schedules).
-
-One entry holds up to four scripts: before and after, each for Linux and FreeBSD (shell) and for Windows (PowerShell). Each host uses the ones for its operating system. **A host without a script for its operating system is patched without one.**
-
-**Every host has to allow scripts first.** Switch on **Patch scripts** under [Agent settings](#agent-settings-tab). The host's administrator has to allow that once.
-
-| What happens | Result |
-|---|---|
-| The host does not allow scripts, or its agent is too old | The run fails, nothing is installed |
-| The script before patching ends with an exit code other than 0, or reaches its time limit | The run fails, nothing is installed, the script after patching does not run |
-| Patching fails or is stopped | The script after patching still runs |
-| The script after patching fails | The run is marked as failed although the updates are installed. A schedule does not restart the host. |
-
-What to know before you use them:
-
-- **Scripts have full rights** on the host (root or SYSTEM). They cannot answer prompts.
-- **Do not put passwords in a script.** Scripts and their output are stored on the server and are visible to everyone with `can_run_scripts`. Other roles see only that a script ran and how it ended.
-- On Linux and FreeBSD a script runs with `/bin/sh`, or with the interpreter named in its first line, such as `#!/bin/bash`. Only the exit code of the script counts, so start it with `set -e` if any failing command should stop the run.
-- The script after patching finds the result in the environment variable `PATCHMON_PATCH_RESULT`: `completed`, `failed` or `cancelled`. Both scripts get the ID of the run in `PATCHMON_PATCH_RUN_ID`.
-- The script after patching runs **before** a restart, not after it.
-- A run keeps the scripts it was created with. Later changes only apply to new runs. A validation (dry run) never executes them.
-- Scripts that a schedule uses cannot be deleted.
-
-The scripts of a run and their output are shown on the page of the run. Creating, changing and choosing scripts, and approving a run that has some, needs `can_run_scripts`.
-
-<a id="vm-snapshots"></a>
-
-### Snapshots Before Patching
-
-Patchhaven can take a snapshot of a VM before it patches the host in it, and delete the snapshot some days later. It supports VMs and LXC containers on **Proxmox VE** and VMs on **VMware vSphere** (vCenter or a single ESXi host) and VPS at **Contabo**. Agents need no update for this.
-
-**1. Create an account for Patchhaven.**
-
-On Proxmox VE, run this as root on one node. The last command prints the token secret once:
-
-```bash
-pveum role add Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"
-pveum user add patchmon@pve
-pveum acl modify /vms -user patchmon@pve -role Patchhaven
-pveum user token add patchmon@pve snapshots -privsep 0
-```
-
-On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
-
-At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
-
-**2. Add the connection** under **Patching → Snapshots** (needs `can_manage_settings`). Patchhaven signs in before it saves. If the server has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Patchhaven then only accepts this certificate, so confirm the new one here after the certificate is renewed. The Patchhaven server must be able to reach the address; for Contabo these are `api.contabo.com` and `auth.contabo.com` on port 443. Add a Proxmox cluster only once.
-
-**3. Check which VM each host runs in.** Patchhaven finds it by the MAC address the agent reports. Where that does not work, for example because two VMs have the same address, choose the VM by hand (needs `can_manage_hosts`).
-
-**4. Choose the snapshot** in the first step of the patch wizard or in a [recurring schedule](#recurring-patch-schedules), and how long to keep it (1 to 30 days).
-
-| What happens | Result |
-|---|---|
-| Another operation locks the VM, such as a backup | Patchhaven tries again for up to 30 minutes |
-| No VM is found, or the snapshot fails | The run fails and nothing is installed, unless you chose **Also patch hosts without a snapshot** |
-| The snapshot cannot be deleted | Patchhaven tries again every hour and shows the reason under **Patching → Snapshots** |
-
-The **Snapshots** tab on the page of a host lists all snapshots its VM has at the moment, with those taken by other people or tools. It only shows them: delete Patchhaven's own ones under **Patching → Snapshots**, and the others on the server. If the server does not answer, only Patchhaven's own ones are listed.
-
-- **A snapshot is not a backup.** It lies on the same storage as the VM and grows while it exists. Leave enough free space, and do not keep it longer than you need.
-- **To roll back**, use the interface of Proxmox, vSphere or Contabo. Everything the VM has written since the snapshot is lost.
-- Snapshots do not contain the memory of the VM. After a rollback it is switched off or starts as after a power failure.
-- **At Contabo the plan limits how many snapshots a VPS can have**, and your own ones count too. If there is no room for another, the snapshot fails. Do not keep snapshots longer than the time between two patch runs. Contabo itself deletes snapshots after 30 days, and rolling back to one deletes all newer ones.
-- On Proxmox VE the storage must support snapshots, for example ZFS, LVM-thin, Ceph or qcow2 files. Containers with bind mounts cannot be snapshotted.
-- Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
-- If you delete a connection, its snapshots stay on the server, and you have to delete them there.
-- A validation (dry run) takes no snapshot.
-
-<a id="vm-console"></a>
-
-### Console of a VM
-
-The **Console** tab on the page of a host shows the screen of the VM the host runs in, with keyboard and mouse. The picture comes from Proxmox VE or vSphere over VNC, or from a [VNC server you enter](#vnc-server). With Proxmox VE and vSphere it also works while the VM boots, or when its network, SSH or the agent does not work. LXC containers on Proxmox VE show their text console.
-
-It uses the connections and the assignment of hosts to VMs from [Snapshots Before Patching](#vm-snapshots), steps 1 to 3. Two more things are needed:
-
-- **A privilege for the account.** On Proxmox VE this is `VM.Console`. If you created the role before the console existed, run `pveum role modify Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"`. On vSphere it is **Virtual machine → Interaction → Console interaction**.
-- **`can_use_remote_access`** for the users who may open it.
-
-The browser only connects to Patchhaven, which passes the picture on. On vSphere the Patchhaven server must therefore reach the ESXi hosts on port 443, not only the vCenter. A reverse proxy in front of Patchhaven must allow WebSockets on `/api/v1/vm-console`, as for the SSH terminal.
-
-- Whoever connects sees what is on the screen, including a session that someone has left open. Log out in the VM before you disconnect.
-- Each attempt to open a console is recorded in the audit log as `vm_console_opened`.
-- **Contabo offers no console through its API.** Enter its [VNC server](#vnc-server) instead.
-
-| Message | What to do |
-|---|---|
-| `Permission check failed (/vms/…, VM.Console)` | Add the privilege `VM.Console`, see above |
-| `No VM was found for this host` | Assign the VM under **Patching → Snapshots** |
-| `The VM is switched off` | Start the VM on the server |
-| `The VNC server refused the saved password` | Enter it again under **VNC settings**. VNC only uses the first 8 characters |
-| `The VNC server wants another sign-in than a password` | Remove the settings and save the address without a password. Patchhaven then asks for the user name and password |
-| `The ESXi server … cannot be reached for the console` | Allow connections from the Patchhaven server to this ESXi host on port 443 |
-
-<a id="vnc-server"></a>
-
-#### VNC server with an address and a password
-
-For a VPS at Contabo, or any other host with a VNC server, open **Console → VNC settings** on the page of the host (needs `can_manage_hosts`) and enter the address, such as `203.0.113.5:5900`. At Contabo, address and password are in the Customer Control Panel under **VNC Control**. An address entered here is used instead of Proxmox VE or vSphere.
-
-- **With a password**, Patchhaven saves it encrypted and signs in by itself. The password never reaches the browser, but everyone with `can_use_remote_access` can then open the console.
-- **Without a password**, Patchhaven asks each time and saves nothing. This is also the way for servers that want a user name and a password.
-- The Patchhaven server must reach the address. **VNC itself is usually not encrypted** between the Patchhaven server and the VNC server, so what you type can be read on the way. Use a password that you use nowhere else.
+Policies are under **Patching → Policies**. The tab lists every policy, shows schedule type and assignment count, and lets you expand a policy to manage its assignments and exclusions inline.
 
 ---
 
@@ -2416,7 +2289,7 @@ Fixed-time policies fire at the configured `HH:MM` interpreted as **local wall-c
 
 1. `TZ` environment variable on the server process.
 2. `TIMEZONE` environment variable on the server process.
-3. **Settings → General → Timezone** (stored in the DB).
+3. `TIMEZONE` under **Settings → Environment** (stored in the DB).
 4. Final fallback: `UTC`.
 
 The policy form shows the resolved zone next to the time input so operators can confirm which zone applies before saving. There is no per-policy timezone dropdown — scheduling is governed by a single org-wide timezone for consistency.
@@ -2431,7 +2304,7 @@ The policy form shows the resolved zone next to the time input so operators can 
 
 ### Creating a Policy
 
-1. Open **Patching → Policies** (or **Settings → Patch Management**).
+1. Open **Patching → Policies**.
 2. Click **Create policy**. A modal opens with the policy form.
 3. Fill in:
     - **Name**: required. Pick something that describes the window, not the host set (e.g. "Nightly 03:00 UTC", not "Production web tier"). Host assignment is done separately.
@@ -2440,7 +2313,7 @@ The policy form shows the resolved zone next to the time input so operators can 
 4. If you picked **Delayed**, enter the number of minutes (minimum 1).
 5. If you picked **Fixed time**:
     - Enter the time in `HH:MM` format. The form displays the organization timezone next to the field; the time is interpreted as local wall-clock time in that zone (see the timezone handling note above).
-    - There is no per-policy timezone dropdown. Change the org-wide zone under **Settings → General → Timezone** if you need a different default for scheduling.
+    - There is no per-policy timezone dropdown. Change the org-wide zone with `TIMEZONE` under **Settings → Environment** if you need a different default for scheduling.
 6. Click **Create**. The policy appears in the list with `0 assignment(s)`.
 
 Policies are empty until you assign them. A newly-created policy is inert and does not automatically apply to any host.
@@ -2581,6 +2454,177 @@ Create a `Delayed 30min` policy with `patch_delay_type=delayed`, `delay_minutes=
 
 ---
 
+<a id="schedules-exclusions-scripts-snapshots"></a>
+
+## Chapter 11: Schedules, Exclusions, Scripts, and Snapshots
+
+This chapter covers what turns single patch runs into regular maintenance: schedules that start runs by themselves, exclusions that hold packages back, scripts and VM snapshots before the installation, and the check that services run again afterwards.
+
+### Overview
+
+Each function except the service check has its own tab on the **Patching** page.
+
+| Function | Tab | View | Change | Module |
+|---|---|---|---|---|
+| [Recurring schedules](#recurring-patch-schedules) | **Schedules** | `can_view_hosts` | `can_manage_patching` | `patching_policies` |
+| [Package exclusions](#package-exclusions) | **Exclusions** | `can_view_hosts` | `can_manage_patching` | `patching` |
+| [Scripts before and after patching](#patch-scripts) | **Scripts** | `can_view_hosts` | `can_run_scripts` | `patching` |
+| [Snapshots before patching](#vm-snapshots) | **Snapshots** | `can_view_hosts` | See [Snapshots](#vm-snapshots) | `patching` |
+| [Service check](#service-check) | None, always on | `can_view_hosts` | `can_manage_hosts` to dismiss a service | None |
+
+A run that uses all of them goes through these steps:
+
+1. A schedule or a user starts the run.
+2. Patchhaven takes the snapshot of the VM. The run stays `queued` until the snapshot exists.
+3. The agent notes which services run, then runs the script before patching.
+4. The agent installs the updates, without the excluded packages.
+5. The agent runs the script after patching, then checks the services.
+6. If the schedule allows it and the host needs it, the host restarts. The agent checks the services again after the restart.
+7. Patchhaven deletes the snapshot when its time is up.
+
+A service that your script before patching stops is reported as missing unless the script after patching starts it again.
+
+#### Example: patch production every Sunday
+
+1. Under **Settings → Environment**, check that `TIMEZONE` is right. Schedules use this timezone.
+2. Under **Patching → Exclusions**, exclude the packages you update by hand, such as `postgresql*`, for the group `production`.
+3. Under **Patching → Snapshots**, add the connection to your Proxmox VE, vSphere or Contabo account, and check that every host of the group has a VM.
+4. Under **Patching → Schedules**, create a schedule for the group: Sunday, 03:00, **Security updates only**, with a snapshot that is deleted after 3 days, and **Restart hosts that need it afterwards**.
+5. Click **Run now** once while you are watching, and look at the runs under **Runs & History**.
+6. Route the events `patch_run_failed` and `host_services_down` to a channel you read. See [Notification Routes and Delivery Log](#notification-routes-and-delivery-log).
+
+---
+
+<a id="recurring-patch-schedules"></a>
+
+### Recurring Schedules
+
+A schedule installs updates regularly, without anyone starting or approving the run. Open **Patching → Schedules** and click **Create schedule**.
+
+| Setting | What it does |
+|---|---|
+| Repeat and time | Every day, on chosen weekdays, or on one day of the month (1 to 28). The time is in the organization timezone. |
+| Host groups, hosts | Who is patched. Group membership is looked up at every start, so new members are included automatically. |
+| Updates | Security updates only, or all updates. Applications on Windows (winget) are a separate choice. |
+| Restart hosts that need it afterwards | Restarts a host after a successful run if the host reports that a restart is needed. Also needs the `can_manage_hosts` permission. |
+| Scripts before and after patching | Runs [scripts](#patch-scripts) on each host around the installation. Creating, changing and starting such a schedule also needs the `can_run_scripts` permission. |
+| Take a snapshot of the VM before patching | Takes a [snapshot](#vm-snapshots) of each VM first and deletes it after the number of days you choose. |
+| Skip hosts that stay offline longer than | A host that is offline at the start is patched when it comes back within this time. After that, its run is cancelled until the next time. |
+
+**Run now** starts an active schedule within a minute. The list shows the next run, what the last run did, and why hosts were skipped. The runs themselves are under **Runs & History**, with the schedule under *Initiated by*. Hosts that were not patched are listed there too: as completed with *Nothing to install* if no security updates were pending, or as cancelled with the reason if the host was skipped.
+
+What to know before you use it:
+
+- **Patch policies do not apply** to runs of a schedule. The schedule alone decides when they start.
+- **Security updates only** installs what the host's last report listed as pending security updates. Arch Linux hosts are skipped, because Arch does not support partial upgrades.
+- **All hosts of a schedule start at the same time.** Use several schedules at different times for hosts that must not be down together, such as cluster members.
+- **The host that runs Patchhaven** can be part of a schedule too. If it restarts, Patchhaven is away for that time, so give it a schedule of its own, later than the others.
+- **Restarts** happen one minute after the host has reported that it needs one, and no later than 6 hours after the run was started. A host whose run failed is not restarted. The restart is listed in the host's **Remote Actions** tab.
+- If the Patchhaven server was off at the start time, the schedule is made up for within the time set for offline hosts. Otherwise it is marked as missed.
+- When the clocks change, a schedule still runs once. A time that does not exist that night, such as 02:30, moves one hour later.
+
+Viewing schedules needs `can_view_hosts`, changing and starting them needs `can_manage_patching`. Both need the `patching_policies` module.
+
+---
+
+<a id="package-exclusions"></a>
+
+### Excluding Packages from Updates
+
+An exclusion keeps Linux packages at their installed version, for example `postgresql*` or `docker-ce` on the hosts of one group. Open **Patching → Exclusions** and click **Create exclusion**. Enter one package per line; `*` stands for any characters. An exclusion applies to host groups, single hosts, or all Linux hosts. If several apply to a host, all of them count.
+
+Exclusions apply to every patch run, whether a user or a schedule starts it. They are looked up when the run is sent to the host, so a change also applies to runs that are still waiting.
+
+- **To update an excluded package anyway**, select it on the Packages page and tick **Update these packages anyway** in the first step of the wizard. Without that, it is left out. Over the API, send `include_excluded: true`.
+- **Packages that need a newer version of an excluded one** are skipped as well. On openSUSE Tumbleweed, **Patch all** fails in that case and installs nothing; exclude those packages too.
+- **Excluded packages are still listed as outdated**, also when they have security updates.
+- Nothing is changed permanently on the host. Updates that someone or something else starts there, such as `unattended-upgrades`, are not affected.
+- **An agent that is too old** does not start the run, and the run fails after a few minutes. Update the agent first.
+- **FreeBSD, and Patch all on Univention Corporate Server**, cannot leave packages out. If an excluded package is installed there, the run fails and nothing is installed.
+- Arch Linux does not support partial upgrades, so excluding packages there is at your own risk.
+- For Windows updates, use **Do not install this update again** on the host instead.
+
+Viewing exclusions needs `can_view_hosts`, changing them needs `can_manage_patching`.
+
+---
+
+<a id="patch-scripts"></a>
+
+### Scripts Before and After Patching
+
+Patchhaven can run a script on a host right before it installs updates and another one right after, for example a backup first and a check of the services afterwards. Create the scripts under **Patching → Scripts**, then choose them in the first step of the patch wizard or in a [recurring schedule](#recurring-patch-schedules).
+
+One entry holds up to four scripts: before and after, each for Linux and FreeBSD (shell) and for Windows (PowerShell). Each host uses the ones for its operating system. **A host without a script for its operating system is patched without one.**
+
+**Every host has to allow scripts first.** Switch on **Patch scripts** under [Agent settings](#agent-settings-tab). The host's administrator has to allow that once.
+
+| What happens | Result |
+|---|---|
+| The host does not allow scripts, or its agent is too old | The run fails, nothing is installed |
+| The script before patching ends with an exit code other than 0, or reaches its time limit | The run fails, nothing is installed, the script after patching does not run |
+| Patching fails or is stopped | The script after patching still runs |
+| The script after patching fails | The run is marked as failed although the updates are installed. A schedule does not restart the host. |
+
+What to know before you use them:
+
+- **Scripts have full rights** on the host (root or SYSTEM). They cannot answer prompts.
+- **Do not put passwords in a script.** Scripts and their output are stored on the server and are visible to everyone with `can_run_scripts`. Other roles see only that a script ran and how it ended.
+- On Linux and FreeBSD a script runs with `/bin/sh`, or with the interpreter named in its first line, such as `#!/bin/bash`. Only the exit code of the script counts, so start it with `set -e` if any failing command should stop the run.
+- The script after patching finds the result in the environment variable `PATCHMON_PATCH_RESULT`: `completed`, `failed` or `cancelled`. Both scripts get the ID of the run in `PATCHMON_PATCH_RUN_ID`.
+- The script after patching runs **before** a restart, not after it.
+- A run keeps the scripts it was created with. Later changes only apply to new runs. A validation (dry run) never executes them.
+- Scripts that a schedule uses cannot be deleted.
+
+The scripts of a run and their output are shown on the page of the run. Creating, changing and choosing scripts, and approving a run that has some, needs `can_run_scripts`.
+
+---
+
+<a id="vm-snapshots"></a>
+
+### Snapshots Before Patching
+
+Patchhaven can take a snapshot of a VM before it patches the host in it, and delete the snapshot some days later. It supports VMs and LXC containers on **Proxmox VE** and VMs on **VMware vSphere** (vCenter or a single ESXi host) and VPS at **Contabo**. Agents need no update for this.
+
+**1. Create an account for Patchhaven.**
+
+On Proxmox VE, run this as root on one node. The last command prints the token secret once:
+
+```bash
+pveum role add Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"
+pveum user add patchmon@pve
+pveum acl modify /vms -user patchmon@pve -role Patchhaven
+pveum user token add patchmon@pve snapshots -privsep 0
+```
+
+On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
+
+At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
+
+**2. Add the connection** under **Patching → Snapshots** (needs `can_manage_settings`). Patchhaven signs in before it saves. If the server has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Patchhaven then only accepts this certificate, so confirm the new one here after the certificate is renewed. The Patchhaven server must be able to reach the address; for Contabo these are `api.contabo.com` and `auth.contabo.com` on port 443. Add a Proxmox cluster only once.
+
+**3. Check which VM each host runs in.** Patchhaven finds it by the MAC address the agent reports. Where that does not work, for example because two VMs have the same address, choose the VM by hand (needs `can_manage_hosts`).
+
+**4. Choose the snapshot** in the first step of the patch wizard or in a [recurring schedule](#recurring-patch-schedules), and how long to keep it (1 to 30 days).
+
+| What happens | Result |
+|---|---|
+| Another operation locks the VM, such as a backup | Patchhaven tries again for up to 30 minutes |
+| No VM is found, or the snapshot fails | The run fails and nothing is installed, unless you chose **Also patch hosts without a snapshot** |
+| The snapshot cannot be deleted | Patchhaven tries again every hour and shows the reason under **Patching → Snapshots** |
+
+The **Snapshots** tab on the page of a host lists all snapshots its VM has at the moment, with those taken by other people or tools. It only shows them: delete Patchhaven's own ones under **Patching → Snapshots**, and the others on the server. If the server does not answer, only Patchhaven's own ones are listed.
+
+- **A snapshot is not a backup.** It lies on the same storage as the VM and grows while it exists. Leave enough free space, and do not keep it longer than you need.
+- **To roll back**, use the interface of Proxmox, vSphere or Contabo. Everything the VM has written since the snapshot is lost.
+- Snapshots do not contain the memory of the VM. After a rollback it is switched off or starts as after a power failure.
+- **At Contabo the plan limits how many snapshots a VPS can have**, and your own ones count too. If there is no room for another, the snapshot fails. Do not keep snapshots longer than the time between two patch runs. Contabo itself deletes snapshots after 30 days, and rolling back to one deletes all newer ones.
+- On Proxmox VE the storage must support snapshots, for example ZFS, LVM-thin, Ceph or qcow2 files. Containers with bind mounts cannot be snapshotted.
+- Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
+- If you delete a connection, its snapshots stay on the server, and you have to delete them there.
+- A validation (dry run) takes no snapshot.
+
+---
+
 <a id="service-check"></a>
 
 ### Service Check After Patching and Restarts
@@ -2589,7 +2633,7 @@ The agent compares the services that ran before with those that run afterwards, 
 
 **After a patch run**, whether started by hand or by a schedule, services get up to a minute to come back. The result is at the end of the run's output. A missing service does not turn the run into a failed one, because the updates are installed. Dry runs are not checked.
 
-**After a restart of the host**, also one that was not started from Patchhaven, services get up to 5 minutes, on Windows 10. The comparison uses the services that ran when the agent last looked: right before a restart from Patchhaven, otherwise at the last regular check-in.
+**After a restart of the host**, also one that was not started from Patchhaven, services get up to 5 minutes to come back, or up to 10 minutes on Windows. The comparison uses the services that ran when the agent last looked: right before a restart from Patchhaven, otherwise at the last regular check-in.
 
 Missing services appear on the host's page, on the page of the patch run, and as one alert per host (`host_services_down`). The agent looks again every minute. Once a service runs again it leaves the list, and when none is left the alert is resolved. **Dismiss** hides a service that is meant to stay off until it goes down again.
 
@@ -2603,9 +2647,20 @@ Missing services appear on the host's page, on the page of the patch run, and as
 
 Not reported are services that were down before, jobs and helpers that end on their own, and services someone disabled, masked or removed before restarting the host. A service that systemd starts on demand through a socket, such as `docker.service` through `docker.socket`, is only reported when it has failed. On Windows, only services with the start type Automatic are checked.
 
+---
+
+### Related Documentation
+
+- [Patch Policies and Scheduling](#patch-policies-and-scheduling): when runs that a user starts are carried out.
+- [Patch History and Live Logs](#patch-history-and-live-logs): the results of the runs.
+- [Agent Settings](#agent-settings-tab): allow scripts on a host.
+- [VM Console](#vm-console): the screen of a VM, for example when it does not come back after a restart.
+
+---
+
 <a id="patch-history-and-live-logs"></a>
 
-## Chapter 11: Patch History and Live Logs
+## Chapter 12: Patch History and Live Logs
 
 The **Runs & History** tab on the Patching page is where every past and pending patch run lives. This page covers how to read the history table, filter and search it, select runs for bulk actions, and work with the live log stream on the Run Detail page.
 
@@ -2637,7 +2692,7 @@ The table has eight columns on desktop:
 | Host | Friendly name if set, otherwise hostname, otherwise host UUID. Clickable from the Run Detail page sidebar. |
 | Type | Summary of the run type: "Patch all", or a compact list of package names for `patch_package` (e.g. `curl, openssl`). Dry-runs render the same way but the status badge tells you it was a validation. |
 | Status | The [run status badge](#patching-overview) plus an **Extra deps** pill when a validated run would install more packages than you requested. |
-| Initiated by | The username of the operator who triggered the run. Empty for runs triggered by automation. |
+| Initiated by | The username of the operator who triggered the run, or *Schedule:* and the name of the [schedule](#recurring-patch-schedules). |
 | Started | `created_at` timestamp for not-yet-started runs, `started_at` for running / completed runs. |
 | Completed | `completed_at` timestamp if the run has finished, otherwise blank. |
 | Actions | Inline action buttons: **Retry**, **Skip & Patch**, **Approve**, **View**. See [Inline row actions](#inline-row-actions) below. |
@@ -2706,7 +2761,11 @@ Click **View** on any row, or navigate directly to `/patching/runs/{id}`, to ope
 
 - **Header**: back arrow, host name as H1, subtitle with run type / status badge / post-patch pill, and primary action buttons (Approve & Patch, Retry Validation, Skip & Patch, Stop Run) right-aligned.
 - **Run summary** sidebar (left, on desktop): host, type, initiated by, approved by, started / completed / scheduled-for, link to the linked validation run (when applicable), patch policy in effect, and the full list of packages affected.
-- **Primary content** (right): state banners for non-terminal statuses (`pending_validation`, `pending_approval`, `validated`), an error panel when `error_message` is set, and the **Shell output** terminal.
+- **Primary content** (right): state banners for non-terminal statuses (`pending_validation`, `pending_approval`, `validated`), an error panel when `error_message` is set, and the **Shell output** terminal. Above the terminal, a run also shows, where it applies:
+  - the packages that were [excluded from updates](#package-exclusions),
+  - **Snapshot before patching**: its state and when Patchhaven deletes it,
+  - the services that do [not run after the run](#service-check),
+  - **Scripts**: how each script ended, with its output for users with `can_run_scripts`.
 
 #### State banners
 
@@ -2797,7 +2856,7 @@ There is no server-side export endpoint for runs. You cannot download a run's lo
 
 ### Notifications for Runs
 
-Run lifecycle events emit notifications via the normal notifications pipeline. Destinations like SMTP, webhooks, or ntfy configured in **Settings → Notifications** see them. The events are:
+Run lifecycle events emit notifications via the normal notifications pipeline. Destinations like SMTP, webhooks, or ntfy configured in **Reporting → Destinations** see them. The events are:
 
 | Event type | Emitted when | Default severity |
 |---|---|---|
@@ -2806,6 +2865,8 @@ Run lifecycle events emit notifications via the normal notifications pipeline. D
 | `patch_run_completed` | Agent reports `completed` stage (non-dry-run) | informational |
 | `patch_run_failed` | Agent reports `failed` stage | error |
 | `patch_run_cancelled` | An operator deletes a not-yet-running run | informational |
+
+`patch_run_failed` is also sent when a required snapshot could not be taken. Services that do not run afterwards have an event of their own, `host_services_down`.
 
 The notification message includes the host name, patch type, package list (truncated to 5 with "... and N more"), effective policy name, and (for failures) the captured error message truncated to 300 characters. Severity is resolved via the per-event alert settings, so you can raise or lower the default by event type in the alerts configuration.
 
@@ -2829,14 +2890,15 @@ Terminal runs (`completed`, `failed`, `cancelled`, `dry_run_completed`) cannot b
 
 - [Patching Overview](#patching-overview): the three core concepts: run, policy, dry-run.
 - [Running a Patch](#running-a-patch): detailed walkthrough of triggering, approving, and stopping a run.
-- [Patch Policies and Scheduling](#patch-policies-and-scheduling): policy model, assignments, and how the schedule is computed.
+- [Patch Policies and Scheduling](#patch-policies-and-scheduling): policy model, assignments, and how the start time is computed.
+- [Schedules, Exclusions, Scripts, and Snapshots](#schedules-exclusions-scripts-snapshots): what else can be part of a run.
 - Alerts and Notifications: configure where patch run events get delivered.
 
 ---
 
 <a id="enabling-docker-integration"></a>
 
-## Chapter 12: Enabling Docker Integration
+## Chapter 13: Enabling Docker Integration
 
 ### Overview
 
@@ -3034,7 +3096,7 @@ If the Docker tab shows a tier badge instead of content, the `docker` module is 
 
 <a id="docker-inventory-tour"></a>
 
-## Chapter 13: Docker Inventory Tour
+## Chapter 14: Docker Inventory Tour
 
 ### Overview
 
@@ -3355,7 +3417,7 @@ The main **Refresh** button also clears any per-tab "updates available" filter t
 
 <a id="compliance-overview"></a>
 
-## Chapter 14: Compliance Overview
+## Chapter 15: Compliance Overview
 
 ### What Compliance Scanning Is
 
@@ -3566,7 +3628,7 @@ The `GET /compliance/scans/stalled` endpoint lets you see which scans are about 
 
 <a id="running-compliance-scans"></a>
 
-## Chapter 15: Running Compliance Scans
+## Chapter 16: Running Compliance Scans
 
 This page covers how to trigger a compliance scan, watch it progress, cancel it if needed, and set up scheduled scans across the fleet. All actions are from the web UI; everything runs against a logged-in session with the `compliance` module enabled.
 
@@ -3843,7 +3905,7 @@ Server-side scan triggers are not individually rate-limited beyond the general-a
 
 <a id="results-and-remediation"></a>
 
-## Chapter 16: Compliance Results and Remediation
+## Chapter 17: Compliance Results and Remediation
 
 Once a compliance scan completes, results appear in three layers of the web UI: the fleet-wide **dashboard**, the per-host **Compliance tab**, and the per-rule **Rule Detail** page. This page walks through each layer in operator terms, then covers the optional auto-remediation paths and the compliance trends view.
 
@@ -4088,7 +4150,7 @@ A typical compliance cycle in Patchhaven looks like:
 
 <a id="alerts-overview"></a>
 
-## Chapter 17: Alerts Overview
+## Chapter 18: Alerts Overview
 
 ### What alerts are in Patchhaven
 
@@ -4297,7 +4359,7 @@ Admins and superadmins bypass these checks. Regular users without `can_manage_al
 
 <a id="notification-destinations"></a>
 
-## Chapter 18: Notification Destinations
+## Chapter 19: Notification Destinations
 
 ### What a destination is
 
@@ -4496,7 +4558,7 @@ Configure them separately. The OAuth2 settings are not required to send alerts t
 
 <a id="notification-routes-and-delivery-log"></a>
 
-## Chapter 19: Notification Routes and Delivery Log
+## Chapter 20: Notification Routes and Delivery Log
 
 ### Overview
 
@@ -4673,7 +4735,7 @@ Formatters for each channel render this as a clickable button (Discord/Slack ric
 
 <a id="scheduled-reports"></a>
 
-## Chapter 20: Scheduled Reports
+## Chapter 21: Scheduled Reports
 
 ### Overview
 
@@ -4801,7 +4863,7 @@ Because the schedule is stored as a cron string plus a timezone, daylight-saving
 
 <a id="web-ssh-terminal"></a>
 
-## Chapter 21: Web SSH Terminal
+## Chapter 22: Web SSH Terminal
 
 ### Overview
 
@@ -4998,7 +5060,7 @@ Server logs also record each upgrade and ticket consumption under `ssh-terminal 
 
 <a id="rdp-via-guacamole"></a>
 
-## Chapter 22: RDP via Guacamole
+## Chapter 23: RDP via Guacamole
 
 ### Overview
 
@@ -5163,9 +5225,69 @@ Server logs include `rdp-ticket` and `rdp session opened` lines with the session
 
 ---
 
+<a id="vm-console"></a>
+
+## Chapter 24: VM Console
+
+### Overview
+
+The **Console** tab on the page of a host shows the screen of the VM the host runs in, with keyboard and mouse. The picture comes from Proxmox VE or vSphere over VNC, or from a [VNC server you enter](#vnc-server). With Proxmox VE and vSphere it also works while the VM boots, or when its network, SSH or the agent does not work. LXC containers on Proxmox VE show their text console.
+
+### Before you start
+
+Everyone who opens a console needs `can_use_remote_access`.
+
+For a [VNC server with an address](#vnc-server), nothing else has to be set up first. With Proxmox VE and vSphere, the console uses the connections and the assignment of hosts to VMs from [Snapshots Before Patching](#vm-snapshots), steps 1 to 3. The account of the connection needs one more privilege:
+
+- **Proxmox VE:** `VM.Console`. If you created the role before the console existed, run `pveum role modify Patchhaven -privs "VM.Audit VM.Snapshot VM.Console"`.
+- **vSphere:** **Virtual machine → Interaction → Console interaction**.
+
+The browser only connects to Patchhaven, which passes the picture on. On vSphere the Patchhaven server must therefore reach the ESXi hosts on port 443, not only the vCenter. A reverse proxy in front of Patchhaven must allow WebSockets on `/api/v1/vm-console`, as for the SSH terminal.
+
+### Opening the console
+
+1. Open the **Console** tab on the page of the host.
+2. Click **Connect**. If the VNC server wants a password that is not saved, Patchhaven asks for it.
+3. Click into the picture to type. **Ctrl+Alt+Del** sends that key combination to the VM, for example to sign in to Windows, and **Full screen** enlarges the picture.
+4. Click **Disconnect** when you are done.
+
+What to know before you use it:
+
+- Whoever connects sees what is on the screen, including a session that someone has left open. Log out in the VM before you disconnect.
+- Each attempt to open a console is recorded in the audit log as `vm_console_opened`.
+- **Contabo offers no console through its API.** Enter its [VNC server](#vnc-server) instead.
+
+<a id="vnc-server"></a>
+
+### VNC server with an address and a password
+
+For a VPS at Contabo, or any other host with a VNC server, open **Console → VNC settings** on the page of the host (needs `can_manage_hosts`) and enter the address, such as `203.0.113.5:5900`. At Contabo, address and password are in the Customer Control Panel under **VNC Control**. An address entered here is used instead of Proxmox VE or vSphere.
+
+- **With a password**, Patchhaven saves it encrypted and signs in by itself. The password never reaches the browser, but everyone with `can_use_remote_access` can then open the console.
+- **Without a password**, Patchhaven asks each time and saves nothing. This is also the way for servers that want a user name and a password.
+- The Patchhaven server must reach the address. **VNC itself is usually not encrypted** between the Patchhaven server and the VNC server, so what you type can be read on the way. Use a password that you use nowhere else.
+
+### Troubleshooting
+
+| Message | What to do |
+|---|---|
+| `Permission check failed (/vms/…, VM.Console)` | Add the privilege `VM.Console`, see above |
+| `No VM was found for this host` | Assign the VM under **Patching → Snapshots** |
+| `The VM is switched off` | Start the VM on the server |
+| `The VNC server refused the saved password` | Enter it again under **VNC settings**. VNC only uses the first 8 characters |
+| `The VNC server wants another sign-in than a password` | Remove the settings and save the address without a password. Patchhaven then asks for the user name and password |
+| `The ESXi server … cannot be reached for the console` | Allow connections from the Patchhaven server to this ESXi host on port 443 |
+
+### Related pages
+
+- [Snapshots Before Patching](#vm-snapshots): set up the connection to Proxmox VE or vSphere.
+- [Web SSH Terminal](#web-ssh-terminal) and [RDP via Guacamole](#rdp-via-guacamole): remote access through the agent.
+
+---
+
 <a id="ai-terminal-assistant"></a>
 
-## Chapter 23: AI Terminal Assistant
+## Chapter 25: AI Terminal Assistant
 
 ### Overview
 
@@ -5365,7 +5487,7 @@ These values match the product defaults in `internal/ai/service.go` and are not 
 
 <a id="users-and-roles-rbac"></a>
 
-## Chapter 24: Users, Roles, and RBAC
+## Chapter 26: Users, Roles, and RBAC
 
 Patchhaven uses role-based access control (RBAC) to decide who can see and do what inside the application. Every user has exactly one role, and every role is a collection of permissions. This page covers the built-in roles, the full permission list, and how to manage users and roles from the Settings UI.
 
@@ -5419,7 +5541,7 @@ Create, modify and delete hosts, packages, and containers.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations |
+| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; restart hosts; change agent settings, VNC settings and the VM of a host |
 | `can_manage_packages` | Manage Packages | Edit package inventory and metadata |
 | `can_manage_docker` | Manage Docker | Update Docker containers; delete Docker containers, images, volumes and networks |
 
@@ -5429,7 +5551,7 @@ Day-to-day NOC tasks.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_patching` | Manage Patching | Trigger patches, approve patch runs, manage policies |
+| `can_manage_patching` | Manage Patching | Trigger patches, approve patch runs, manage policies, recurring schedules and package exclusions, delete snapshots, uninstall Windows updates |
 | `can_manage_compliance` | Manage Compliance | Trigger compliance scans, remediate findings, install scanners |
 | `can_manage_alerts` | Manage Alerts | Assign, delete and bulk-action alerts |
 | `can_manage_automation` | Manage Automation | Trigger and manage automation jobs |
@@ -5444,7 +5566,7 @@ Organisation-wide control.
 | `can_view_users` | View Users | See the user list and account details |
 | `can_manage_users` | Manage Users | Create, edit and delete user accounts |
 | `can_manage_superusers` | Manage Superusers | Manage `superadmin` accounts and elevated privileges, and turn OIDC / SSO on or off or change its provider, client credentials, redirect URI, local login, the password fallback during an SSO outage, user auto-creation, email trust, role sync and role mapping |
-| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens |
+| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo |
 | `can_manage_notifications` | Manage Notifications | Configure notification destinations and routing rules |
 | `can_export_data` | Export Data | Download and export data and reports |
 | `can_run_scripts` | Run Scripts | Run PowerShell commands on Windows hosts, and scripts before and after patching on any host, with full rights on hosts that allow it, and read their output |
@@ -5677,7 +5799,7 @@ Three possible causes:
 
 <a id="two-factor-authentication"></a>
 
-## Chapter 25: Two-Factor Authentication
+## Chapter 27: Two-Factor Authentication
 
 Patchhaven supports time-based one-time password (TOTP) two-factor authentication (2FA, sometimes called MFA) on top of the normal username / password login. Once enabled on a user's account, every sign-in asks for a 6-digit code from an authenticator app, or a one-time backup code.
 
