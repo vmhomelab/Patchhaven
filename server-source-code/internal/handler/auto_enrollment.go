@@ -417,8 +417,7 @@ func (h *AutoEnrollmentHandler) Enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The metrics key sits in a Prometheus config file and must stay read-only.
-	if tokenIntegrationType(token) == integrationTypePrometheus {
+	if !tokenCanEnroll(token) {
 		JSON(w, http.StatusForbidden, map[string]string{"error": "This API key cannot enroll hosts"})
 		return
 	}
@@ -599,12 +598,23 @@ func (h *AutoEnrollmentHandler) agentSeen(apiID string) bool {
 	return info.Connected || info.LastConnectedAt != nil || info.DisconnectedAt != nil
 }
 
-func tokenIntegrationType(token db.AutoEnrollmentToken) string {
+// tokenCanEnroll reports whether the token was created for enrolment. API keys
+// for other integrations share the table but must not add hosts. Tokens without
+// a type come from versions that only had enrolment tokens.
+func tokenCanEnroll(token db.AutoEnrollmentToken) bool {
 	var metadata struct {
 		IntegrationType string `json:"integration_type"`
 	}
-	_ = json.Unmarshal(token.Metadata, &metadata)
-	return metadata.IntegrationType
+	if len(token.Metadata) > 0 {
+		if err := json.Unmarshal(token.Metadata, &metadata); err != nil {
+			return false
+		}
+	}
+	switch metadata.IntegrationType {
+	case "", "proxmox-lxc", "direct-host":
+		return true
+	}
+	return false
 }
 
 func (h *AutoEnrollmentHandler) reenrolExistingHost(ctx context.Context, w http.ResponseWriter, r *http.Request, existing *models.Host, token db.AutoEnrollmentToken, machineID string) {

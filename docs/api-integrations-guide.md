@@ -3005,7 +3005,7 @@ All admin endpoints require JWT authentication and "Manage Settings" permission.
 | `default_host_group_id` | string | No | `null` | UUID of host group to auto-assign |
 | `allowed_ip_ranges` | string[] | No | `[]` | IP whitelist (exact IPs or CIDR notation) |
 | `expires_at` | string | No | `null` | ISO 8601 expiration date |
-| `metadata` | object | No | `{}` | Custom metadata (e.g. `integration_type`, `environment`) |
+| `metadata` | object | No | `{}` | Custom metadata (e.g. `integration_type`, `environment`). Only tokens with the `integration_type` `proxmox-lxc` (default) or `direct-host` can enrol hosts |
 | `scopes` | object | No | `null` | Permission scopes (only for API integration type tokens) |
 
 **Example Request:**
@@ -3306,6 +3306,7 @@ Responses from this path carry `code` and `host_id` alongside `error`, plus `fri
 | `401` | `Invalid token secret` | Secret does not match |
 | `401` | `Token expired` | Token has passed its expiration date |
 | `403` | `IP address not authorized for this token` | Client IP not in `allowed_ip_ranges` |
+| `403` | `This API key cannot enroll hosts` | The key was created for another integration, such as the scoped API, GetHomepage or Prometheus |
 | `409` | `Host already enrolled` | Code `machine_id_match`. No `host_id` was sent and a host with the same `machine_id` and name already exists; the body also carries that host's `friendly_name` |
 | `409` | (message) | Code `host_reporting` or `host_not_reenrollable`; see the table above |
 | `429` | `Rate limit exceeded` | Token's `max_hosts_per_day` limit reached on a request that would create a host |
@@ -3682,7 +3683,7 @@ vault_patchmon_token_secret: "def456ghi789..."
 | `201` | Created | Token or host created successfully |
 | `400` | Bad Request | Validation errors, invalid host group, invalid script type |
 | `401` | Unauthorized | Missing, invalid, or expired credentials |
-| `403` | Forbidden | IP address not in token's whitelist |
+| `403` | Forbidden | IP address not in token's whitelist, or the key is not an enrolment token |
 | `404` | Not Found | Token or resource not found |
 | `409` | Conflict | Enrolment refused; see the `code` field |
 | `429` | Too Many Requests | Token's daily host creation limit exceeded, or enrolment re-issue cooldown (`reenrol_cooldown`) |

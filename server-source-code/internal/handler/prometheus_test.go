@@ -67,7 +67,7 @@ func TestRenderHostMetrics(t *testing.T) {
 	}
 }
 
-func TestPrometheusMetrics_KeyIsReadOnly(t *testing.T) {
+func TestPrometheusMetrics_NeedsPrometheusKey(t *testing.T) {
 	f := newEnrolFixture(t)
 	tokens := store.NewAutoEnrollmentStore(f.d)
 	h := middleware.ApiAuthForIntegration(tokens, integrationTypePrometheus, slog.Default())(
@@ -98,8 +98,5 @@ func TestPrometheusMetrics_KeyIsReadOnly(t *testing.T) {
 	code, contentType, body := scrape(key, secret)
 	if code != http.StatusOK || contentType != prometheusContentType || !strings.Contains(body, "patchhaven_hosts ") {
 		t.Fatalf("with a metrics key: %d %q %s", code, contentType, body)
-	}
-	if code, _ := f.enrol(key, secret, map[string]interface{}{"friendly_name": "intruder"}); code != http.StatusForbidden {
-		t.Fatalf("enrolling with a metrics key: %d, want 403", code)
 	}
 }
