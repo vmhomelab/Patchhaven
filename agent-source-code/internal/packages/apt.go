@@ -78,7 +78,7 @@ func (m *APTManager) GetPackages() ([]models.Package, error) {
 	go func() {
 		defer wg.Done()
 		m.logger.Debug("Getting installed packages...")
-		installedCmd, cancel := boundedCommand(collectorTimeout, "dpkg-query", "-W", "-f", "${Package} ${Version} ${Description}\n")
+		installedCmd, cancel := boundedCommand(collectorTimeout, "dpkg-query", "-W", "-f", "${db:Status-Status} ${Package} ${Version} ${Description}\n")
 		defer cancel()
 		installedCmd.Env = append(os.Environ(), "LANG=C")
 		out, err := installedCmd.Output()
@@ -86,7 +86,7 @@ func (m *APTManager) GetPackages() ([]models.Package, error) {
 			installedErr = commandError("dpkg-query", err)
 			return
 		}
-		installedPackages = m.parseInstalledPackages(string(out))
+		installedPackages = m.parseInstalledPackages(dropRemovedPackages(string(out)))
 		m.logger.WithField("count", len(installedPackages)).Debug("Found installed packages")
 	}()
 
@@ -430,6 +430,24 @@ func (m *APTManager) parseAPTUpgrade(output string) []models.Package {
 	}
 
 	return packages
+}
+
+// dropRemovedPackages takes the leading status off each entry and leaves out the packages that
+// were removed. dpkg keeps listing those for as long as their configuration files exist.
+func dropRemovedPackages(output string) string {
+	var b strings.Builder
+	keep := false
+	for line := range strings.Lines(output) {
+		if !strings.HasPrefix(line, " ") && strings.TrimSpace(line) != "" {
+			var status string
+			status, line, _ = strings.Cut(line, " ")
+			keep = status != "config-files" && status != "not-installed"
+		}
+		if keep {
+			b.WriteString(line)
+		}
+	}
+	return b.String()
 }
 
 // parseInstalledPackages parses dpkg-query output and returns a map of package name to version

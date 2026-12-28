@@ -18,7 +18,7 @@ INSERT INTO host_packages (
     wua_guid, wua_kb, wua_severity, wua_categories,
     wua_description, wua_support_url, wua_revision_number,
     winget_id, winget_pinned, winget_store_app, wua_browse_only, wua_update_type,
-    installed_at, publisher,
+    installed_at, publisher, source_name, source_version,
     last_checked
 )
 SELECT
@@ -40,6 +40,8 @@ SELECT
     NULLIF(wua_update_type, '')          AS wua_update_type,
     NULLIF(installed_at, '')::timestamp  AS installed_at,
     NULLIF(publisher, '')                AS publisher,
+    NULLIF(source_name, '')              AS source_name,
+    NULLIF(source_version, '')           AS source_version,
     NOW()
 FROM jsonb_to_recordset($1::jsonb)
     AS t(
@@ -52,7 +54,7 @@ FROM jsonb_to_recordset($1::jsonb)
         wua_description text, wua_support_url text,
         wua_revision_number int,
         winget_id text, winget_pinned boolean, winget_store_app boolean, wua_browse_only boolean, wua_update_type text,
-        installed_at text, publisher text
+        installed_at text, publisher text, source_name text, source_version text
     )
 ORDER BY package_id
 `

@@ -15,10 +15,13 @@ import (
 	"time"
 
 	"github.com/PatchMon/PatchMon/server-source-code/internal/agents"
+	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/queue"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -30,6 +33,8 @@ type InstallHandler struct {
 	reports    *store.ReportStore
 	scriptBase []byte // base script (embedded or from AGENTS_DIR)
 	log        *slog.Logger
+	// queueClient checks a host for vulnerabilities after its report; nil leaves that out.
+	queueClient *asynq.Client
 }
 
 // NewInstallHandler creates a new install handler.
@@ -46,6 +51,9 @@ func NewInstallHandler(hosts *store.HostsStore, settings *store.SettingsStore, b
 		log:        log,
 	}
 }
+
+// CheckVulnerabilitiesWith has every host checked for vulnerabilities when its packages change.
+func (h *InstallHandler) CheckVulnerabilitiesWith(qc *asynq.Client) { h.queueClient = qc }
 
 func loadScript() []byte {
 	if dir := os.Getenv("AGENTS_DIR"); dir != "" {
@@ -944,6 +952,12 @@ func (h *InstallHandler) ServeUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if sections.Packages || (payload.KernelVersion != "" && payload.KernelVersion != deref(host.KernelVersion)) {
+		if err := queue.EnqueueVulnerabilityHostCheck(h.queueClient, hostctx.TenantHostKey(r.Context()), host.ID); err != nil {
+			slog.Warn("could not queue the vulnerability check", "host_id", host.ID, "error", err)
+		}
+	}
+
 	fullReportHostnameHash := ""
 	if reportType == "full" && payload.Hostname != "" {
 		fullReportHostnameHash = CanonicalHostnameHash(payload.Hostname)
@@ -1227,4 +1241,4 @@ func agentAutoUpdateGate(serverAutoUpdate, hostAutoUpdate, patchRunActive bool) 
 	return false, ""
 }
 
-var agentCapabilities = []string{"wingetPinned", "wingetStoreApp", "packageInstallMeta"}
+var agentCapabilities = []string{"wingetPinned", "wingetStoreApp", "packageInstallMeta", "packageSource"}

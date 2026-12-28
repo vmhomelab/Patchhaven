@@ -58,6 +58,8 @@ type PackageHashRow struct {
 	WingetStoreApp bool   `json:"wingetStoreApp,omitempty"`
 	InstalledAt    string `json:"installedAt,omitempty"`
 	Publisher      string `json:"publisher,omitempty"`
+	SourceName     string `json:"sourceName,omitempty"`
+	SourceVersion  string `json:"sourceVersion,omitempty"`
 }
 
 // PackagesHash hashes the agent's package list. Pre-sorts by name and dedupes
@@ -90,6 +92,8 @@ func PackagesHash(pkgs []models.Package) (string, error) {
 			WingetStoreApp:    p.WingetStoreApp,
 			InstalledAt:       nfc(p.InstalledAt),
 			Publisher:         nfc(p.Publisher),
+			SourceName:        nfc(p.SourceName),
+			SourceVersion:     nfc(p.SourceVersion),
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })

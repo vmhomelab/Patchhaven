@@ -473,6 +473,19 @@ export const inventoryAPI = {
 	},
 };
 
+export const vulnerabilitiesAPI = {
+	summary: () => api.get("/vulnerabilities/summary"),
+	list: (params = {}) => api.get("/vulnerabilities", { params }),
+	hosts: (params = {}) => api.get("/vulnerabilities/hosts", { params }),
+	host: (hostId) => api.get(`/vulnerabilities/hosts/${hostId}`),
+	occurrences: (cve, hostId) =>
+		api.get(`/vulnerabilities/${cve}/hosts`, {
+			params: hostId ? { host: hostId } : {},
+		}),
+	setEnabled: (enabled) => api.put("/vulnerabilities/settings", { enabled }),
+	sync: () => api.post("/vulnerabilities/sync"),
+};
+
 // Utility functions
 export const isCorsError = (error) => {
 	// Check for browser-level CORS errors (when request is blocked before reaching server)

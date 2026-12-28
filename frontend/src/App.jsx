@@ -33,6 +33,7 @@ import Patching from "./pages/Patching";
 import Reporting from "./pages/Reporting";
 import Repositories from "./pages/Repositories";
 import SettingsUsers from "./pages/settings/SettingsUsers";
+import Vulnerabilities from "./pages/Vulnerabilities";
 
 // Lazy load detail/settings pages (less frequently navigated)
 const HostDetail = lazy(() => import("./pages/HostDetail"));
@@ -203,6 +204,16 @@ function AppRoutes() {
 							<ProtectedRoute requirePermission="can_view_packages">
 								<ProtectedRoute requirePermission="can_view_hosts">
 									<InventoryHost />
+								</ProtectedRoute>
+							</ProtectedRoute>
+						}
+					/>
+					<Route
+						path="/vulnerabilities"
+						element={
+							<ProtectedRoute requirePermission="can_view_packages">
+								<ProtectedRoute requirePermission="can_view_hosts">
+									<Vulnerabilities />
 								</ProtectedRoute>
 							</ProtectedRoute>
 						}

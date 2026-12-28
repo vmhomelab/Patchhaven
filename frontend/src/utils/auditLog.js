@@ -30,6 +30,7 @@ const EVENT_LABELS = {
 	user_oidc_unlink: "SSO identity unlinked",
 	user_tfa_reset: "2FA of a user reset",
 	home_assistant_updated: "Home Assistant settings changed",
+	vulnerability_check_switched: "Vulnerability check switched",
 	vm_console_opened: "VM console opened",
 	vm_rollback_requested: "VM rollback started",
 	vm_snapshot_deleted: "VM snapshot deleted",

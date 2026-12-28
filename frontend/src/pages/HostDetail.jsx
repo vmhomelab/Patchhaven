@@ -31,6 +31,7 @@ import {
 	Send,
 	Server,
 	Shield,
+	ShieldAlert,
 	SkipForward,
 	Star,
 	Terminal,
@@ -72,6 +73,7 @@ import SshTerminal from "../components/SshTerminal";
 import TierBadge from "../components/TierBadge";
 import UpgradeRequiredContent from "../components/UpgradeRequiredContent";
 import ModalPortal from "../components/ui/ModalPortal";
+import HostVulnerabilities from "../components/vulnerabilities/HostVulnerabilities";
 import { getRequiredTier } from "../constants/tiers";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
@@ -139,6 +141,7 @@ const HostDetail = () => {
 		canManagePatching,
 		canRunScripts,
 		canUseRemoteAccess,
+		canViewPackages,
 		hasModule,
 	} = useAuth();
 	const [showCredentialsModal, setShowCredentialsModal] = useState(false);
@@ -197,6 +200,9 @@ const HostDetail = () => {
 	const [showRebootModal, setShowRebootModal] = useState(false);
 	const [showMobileActions, setShowMobileActions] = useState(false);
 	const [showMobileSnapshots, setShowMobileSnapshots] = useState(false);
+	const [showMobileVulnerabilities, setShowMobileVulnerabilities] = useState(
+		activeTab === "vulnerabilities",
+	);
 
 	// Ref to track component mount state for setTimeout cleanup
 	const isMountedRef = useRef(true);
@@ -2224,6 +2230,27 @@ const HostDetail = () => {
 							)}
 						</div>
 					)}
+					{canViewPackages() && (
+						<div className="card p-4 space-y-4">
+							<button
+								type="button"
+								onClick={() => setShowMobileVulnerabilities((open) => !open)}
+								aria-expanded={showMobileVulnerabilities}
+								className="w-full flex items-center justify-between text-lg font-semibold text-secondary-900 dark:text-white"
+							>
+								<span className="flex items-center gap-2">
+									<ShieldAlert className="h-5 w-5 text-primary-600" />
+									Vulnerabilities
+								</span>
+								<span className="text-sm font-medium text-primary-600 dark:text-primary-400">
+									{showMobileVulnerabilities ? "Hide" : "Show"}
+								</span>
+							</button>
+							{showMobileVulnerabilities && (
+								<HostVulnerabilities hostId={hostId} />
+							)}
+						</div>
+					)}
 					{/* Host Info Card */}
 					<div className="card p-4">
 						<h3 className="text-lg font-semibold text-secondary-900 dark:text-white mb-4 flex items-center gap-2">
@@ -3055,7 +3082,7 @@ const HostDetail = () => {
 
 				{/* Desktop View - Tab Interface */}
 				<div className="hidden md:block card">
-					<div className="flex border-b border-secondary-200 dark:border-secondary-600">
+					<div className="flex overflow-x-auto border-b border-secondary-200 dark:border-secondary-600">
 						<button
 							type="button"
 							onClick={() => handleTabChange("host")}
@@ -3179,6 +3206,19 @@ const HostDetail = () => {
 								}`}
 							>
 								Snapshots
+							</button>
+						)}
+						{canViewPackages() && (
+							<button
+								type="button"
+								onClick={() => handleTabChange("vulnerabilities")}
+								className={`px-4 py-2 text-sm font-medium ${
+									activeTab === "vulnerabilities"
+										? "text-primary-600 dark:text-primary-400 border-b-2 border-primary-500"
+										: "text-secondary-500 dark:text-white hover:text-secondary-700 dark:hover:text-primary-400"
+								}`}
+							>
+								Vulnerabilities
 							</button>
 						)}
 						{/* Compliance tab — only surfaced when the host has OpenSCAP
@@ -4994,6 +5034,10 @@ const HostDetail = () => {
 							) : (
 								<UpgradeRequiredContent module="patching" variant="inline" />
 							))}
+
+						{activeTab === "vulnerabilities" && canViewPackages() && (
+							<HostVulnerabilities hostId={hostId} />
+						)}
 
 						{/* Compliance - same card styling as Agent queue tab */}
 						{activeTab === "compliance" && !hasModule("compliance") && (

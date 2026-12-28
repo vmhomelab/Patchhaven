@@ -1,6 +1,10 @@
 package packages
 
 import (
+	"bufio"
+	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,15 +21,21 @@ const (
 	pacmanLocalDir = "/var/lib/pacman/local"
 )
 
+// apk-tools 3 moved its database below /usr on merged systems.
+var apkInstalledDBs = []string{"/lib/apk/db/installed", "/usr/lib/apk/db/installed"}
+
 // installMeta is what the inventory shows about an installed package beyond its version.
 type installMeta struct {
 	installedAt string
 	publisher   string
+	// The source package this one was built from, as the package manager records it.
+	sourceName    string
+	sourceVersion string
 }
 
-// addInstallMeta fills in install dates and publishers on Linux and FreeBSD; Windows rows
+// addInstallMeta fills in install dates, publishers and source packages on Linux and FreeBSD; Windows rows
 // already carry theirs. It is best effort: the fields stay empty when the query fails.
-// Alpine records neither, so its rows keep them empty.
+// Alpine records only the source package.
 func addInstallMeta(logger *logrus.Logger, packageManager string, pkgs []models.Package) {
 	if len(pkgs) == 0 {
 		return
@@ -39,6 +49,8 @@ func addInstallMeta(logger *logrus.Logger, packageManager string, pkgs []models.
 		meta, err = rpmInstallMeta()
 	case "pacman":
 		meta, err = pacmanInstallMeta(pacmanLocalDir)
+	case "apk":
+		meta, err = apkInstallMeta(apkInstalledDBs)
 	case "pkg":
 		meta, err = freebsdInstallMeta()
 	default:
@@ -55,12 +67,18 @@ func applyInstallMeta(pkgs []models.Package, meta map[string]installMeta) {
 		if m, ok := meta[pkgs[i].Name]; ok {
 			pkgs[i].InstalledAt = m.installedAt
 			pkgs[i].Publisher = m.publisher
+			if m.sourceName != pkgs[i].Name {
+				pkgs[i].SourceName = m.sourceName
+			}
+			if m.sourceVersion != pkgs[i].CurrentVersion {
+				pkgs[i].SourceVersion = m.sourceVersion
+			}
 		}
 	}
 }
 
 func dpkgInstallMeta(infoDir string) (map[string]installMeta, error) {
-	cmd, cancel := boundedCommand(collectorTimeout, "dpkg-query", "-W", "-f", "${Package}\t${Architecture}\t${Maintainer}\n")
+	cmd, cancel := boundedCommand(collectorTimeout, "dpkg-query", "-W", "-f", "${Package}\t${Architecture}\t${source:Package}\t${source:Version}\t${Maintainer}\n")
 	defer cancel()
 	out, err := cmd.Output()
 	if err != nil {
@@ -74,11 +92,11 @@ func dpkgInstallMeta(infoDir string) (map[string]installMeta, error) {
 func parseDpkgInstallMeta(out, infoDir string) map[string]installMeta {
 	meta := make(map[string]installMeta)
 	for _, line := range strings.Split(out, "\n") {
-		f := strings.SplitN(line, "\t", 3)
-		if len(f) != 3 || f[0] == "" {
+		f := strings.SplitN(line, "\t", 5)
+		if len(f) != 5 || f[0] == "" {
 			continue
 		}
-		m := installMeta{publisher: stripEmail(f[2])}
+		m := installMeta{publisher: stripEmail(f[4]), sourceName: f[2], sourceVersion: f[3]}
 		for _, name := range []string{f[0] + ".list", f[0] + ":" + f[1] + ".list"} {
 			if info, err := os.Stat(filepath.Join(infoDir, name)); err == nil {
 				m.installedAt = formatInstallTime(info.ModTime())
@@ -91,7 +109,7 @@ func parseDpkgInstallMeta(out, infoDir string) map[string]installMeta {
 }
 
 func rpmInstallMeta() (map[string]installMeta, error) {
-	cmd, cancel := boundedCommand(collectorTimeout, "rpm", "-qa", "--qf", "%{NAME}\t%{INSTALLTIME}\t%{VENDOR}\n")
+	cmd, cancel := boundedCommand(collectorTimeout, "rpm", "-qa", "--qf", "%{NAME}\t%{INSTALLTIME}\t%{VENDOR}\t%{SOURCERPM}\n")
 	defer cancel()
 	out, err := cmd.Output()
 	if err != nil {
@@ -110,14 +128,14 @@ func freebsdInstallMeta() (map[string]installMeta, error) {
 	return parseEpochInstallMeta(string(out)), nil
 }
 
-// parseEpochInstallMeta reads "name<TAB>unix time<TAB>publisher" lines. A package installed
+// parseEpochInstallMeta reads "name<TAB>unix time<TAB>publisher[<TAB>source rpm]" lines. A package installed
 // more than once (kernels) keeps its newest entry.
 func parseEpochInstallMeta(out string) map[string]installMeta {
 	meta := make(map[string]installMeta)
 	newest := make(map[string]int64)
 	for _, line := range strings.Split(out, "\n") {
-		f := strings.SplitN(line, "\t", 3)
-		if len(f) != 3 || f[0] == "" {
+		f := strings.SplitN(line, "\t", 4)
+		if len(f) < 3 || f[0] == "" {
 			continue
 		}
 		epoch, _ := strconv.ParseInt(strings.TrimSpace(f[1]), 10, 64)
@@ -126,12 +144,65 @@ func parseEpochInstallMeta(out string) map[string]installMeta {
 		}
 		newest[f[0]] = epoch
 		m := installMeta{publisher: stripEmail(f[2])}
+		if len(f) == 4 {
+			m.sourceName = sourceRPMName(f[3])
+		}
 		if epoch > 0 {
 			m.installedAt = formatInstallTime(time.Unix(epoch, 0))
 		}
 		meta[f[0]] = m
 	}
 	return meta
+}
+
+// sourceRPMName turns "openssl-3.2.2-6.el9_5.1.src.rpm" into "openssl".
+func sourceRPMName(file string) string {
+	name := strings.TrimSpace(file)
+	for range 2 {
+		i := strings.LastIndexByte(name, '-')
+		if i <= 0 {
+			return ""
+		}
+		name = name[:i]
+	}
+	return name
+}
+
+// apkInstallMeta reads the origin of each package from the first database that exists.
+func apkInstallMeta(paths []string) (map[string]installMeta, error) {
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = f.Close() }()
+		return parseAPKInstalledDB(f)
+	}
+	return nil, errors.New("no apk database found")
+}
+
+func parseAPKInstalledDB(r io.Reader) (map[string]installMeta, error) {
+	meta := make(map[string]installMeta)
+	name := ""
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
+	for sc.Scan() {
+		key, value, _ := strings.Cut(sc.Text(), ":")
+		switch key {
+		case "":
+			name = ""
+		case "P":
+			name = value
+		case "o":
+			if name != "" {
+				meta[name] = installMeta{sourceName: value}
+			}
+		}
+	}
+	return meta, sc.Err()
 }
 
 // pacmanInstallMeta reads the local database rather than pacman -Qi, whose dates are localised.

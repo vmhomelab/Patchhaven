@@ -82,6 +82,8 @@ type PackageHashRow struct {
 	WingetStoreApp bool   `json:"wingetStoreApp,omitempty"`
 	InstalledAt    string `json:"installedAt,omitempty"`
 	Publisher      string `json:"publisher,omitempty"`
+	SourceName     string `json:"sourceName,omitempty"`
+	SourceVersion  string `json:"sourceVersion,omitempty"`
 }
 
 // CanonicalPackagesHash hashes the agent's package list. Pre-sorts by name and
@@ -120,6 +122,8 @@ func CanonicalPackagesHash(pkgs []store.ReportPackage) (string, error) {
 			WingetStoreApp:    p.WingetStoreApp,
 			InstalledAt:       nfc(p.InstalledAt),
 			Publisher:         nfc(p.Publisher),
+			SourceName:        nfc(p.SourceName),
+			SourceVersion:     nfc(p.SourceVersion),
 		})
 	}
 	// Sort by name. Stable so duplicates (same name) preserve agent order

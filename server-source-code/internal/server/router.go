@@ -223,6 +223,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 		sshTicketStore = store.NewSshTicketStore(redisResolver)
 	}
 	installHandler := handler.NewInstallHandler(hostsStore, settingsStore, bootstrapStore, reportStore, log)
+	installHandler.CheckVulnerabilitiesWith(queueClient)
 	sshProxySessions := sshproxy.NewSessions()
 	alertsStore := store.NewAlertsStore(dbProvider)
 	alertConfigStore := store.NewAlertConfigStore(dbProvider)
@@ -302,6 +303,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	auditLogsHandler := handler.NewAuditLogsHandler(dbProvider, auditLogsStore, log)
 	patchScriptsHandler := handler.NewPatchScriptsHandler(dbProvider, permissionsStore, auditLogsStore, log)
 	packageExclusionsHandler := handler.NewPackageExclusionsHandler(dbProvider, auditLogsStore, log)
+	vulnerabilitiesHandler := handler.NewVulnerabilitiesHandler(store.NewVulnerabilitiesStore(dbProvider), queueClient, log)
 	inventoryHandler := handler.NewInventoryHandler(store.NewInventoryStore(dbProvider))
 	windowsUpdatesHandler := handler.NewWindowsUpdatesHandler(hostsStore, dbProvider)
 
@@ -829,6 +831,18 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/reset-password", usersHandler.ResetPassword)
 			r.With(middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/unlink-oidc", usersHandler.UnlinkOidc)
 			r.With(middleware.RateLimitPerUser(redisResolver, "reset-tfa", 10, 15*time.Minute), middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/reset-tfa", usersHandler.ResetTfa)
+
+			// Known vulnerabilities (CVEs) of all hosts.
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.RequirePermission("can_view_packages", permissionsStore), middleware.RequirePermission("can_view_hosts", permissionsStore))
+				r.Get("/vulnerabilities", vulnerabilitiesHandler.List)
+				r.Get("/vulnerabilities/summary", vulnerabilitiesHandler.Summary)
+				r.Get("/vulnerabilities/hosts", vulnerabilitiesHandler.Hosts)
+				r.Get("/vulnerabilities/hosts/{hostId}", vulnerabilitiesHandler.Host)
+				r.Get("/vulnerabilities/{cve}/hosts", vulnerabilitiesHandler.Occurrences)
+			})
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Put("/vulnerabilities/settings", vulnerabilitiesHandler.UpdateSettings)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Post("/vulnerabilities/sync", vulnerabilitiesHandler.Sync)
 
 			// Docker inventory (can_view_hosts for read, can_manage_docker for delete).
 			// Gated by the docker module (Plus tier).

@@ -100,6 +100,9 @@ type ReportPackage struct {
 	// InstalledAt is RFC 3339, or a bare YYYY-MM-DD where the host only records a day.
 	InstalledAt string `json:"installedAt,omitempty"`
 	Publisher   string `json:"publisher,omitempty"`
+	// SourceName and SourceVersion are set where they differ from Name and CurrentVersion.
+	SourceName    string `json:"sourceName,omitempty"`
+	SourceVersion string `json:"sourceVersion,omitempty"`
 }
 
 // ReportRepository is a single repository from the agent report.
@@ -1023,6 +1026,8 @@ type hostPackageRow struct {
 	WUAUpdateType      string   `json:"wua_update_type"`
 	InstalledAt        string   `json:"installed_at"`
 	Publisher          string   `json:"publisher"`
+	SourceName         string   `json:"source_name"`
+	SourceVersion      string   `json:"source_version"`
 }
 
 // installedAtColumn converts an agent's install date to the text of a UTC timestamp, or ""
@@ -1085,6 +1090,8 @@ func buildHostPackagesPayload(
 			SourceRepositoryID: sourceRepoID,
 			InstalledAt:        installedAtColumn(p.InstalledAt),
 			Publisher:          p.Publisher,
+			SourceName:         p.SourceName,
+			SourceVersion:      p.SourceVersion,
 		}
 		if IsValidWingetID(p.WingetID) {
 			row.WingetID = p.WingetID

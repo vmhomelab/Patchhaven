@@ -19,6 +19,7 @@ import {
 	Server,
 	Settings,
 	Shield,
+	ShieldAlert,
 	UserCircle,
 	Wrench,
 	X,
@@ -96,6 +97,7 @@ const FULL_WIDTH_SEARCH_ROUTES = [
 	"/repositories",
 	"/packages",
 	"/inventory",
+	"/vulnerabilities",
 	"/reporting",
 	"/automation",
 	"/compliance",
@@ -291,6 +293,13 @@ const Layout = ({ children }) => {
 					href: "/inventory",
 					icon: Boxes,
 				});
+				if (canViewHosts()) {
+					assetItems.push({
+						name: "Vulnerabilities",
+						href: "/vulnerabilities",
+						icon: ShieldAlert,
+					});
+				}
 			}
 
 			if (assetItems.length > 0) {
@@ -539,6 +548,7 @@ const Layout = ({ children }) => {
 		if (path === "/packages") return "Packages";
 		if (path === "/inventory" || path.startsWith("/inventory/"))
 			return "Inventory";
+		if (path === "/vulnerabilities") return "Vulnerabilities";
 		if (path === "/reporting") return "Reporting";
 		if (path === "/repositories" || path.startsWith("/repositories/"))
 			return "Repositories";

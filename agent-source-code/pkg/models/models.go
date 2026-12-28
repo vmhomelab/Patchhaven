@@ -27,6 +27,10 @@ type Package struct {
 	// InstalledAt is RFC 3339 UTC, or a bare YYYY-MM-DD where the host only records a day.
 	InstalledAt string `json:"installedAt,omitempty"`
 	Publisher   string `json:"publisher,omitempty"`
+	// SourceName and SourceVersion name the source package this one was built from. Each is set
+	// only where it differs from Name and CurrentVersion; security databases list source packages.
+	SourceName    string `json:"sourceName,omitempty"`
+	SourceVersion string `json:"sourceVersion,omitempty"`
 }
 
 // Repository represents a software repository

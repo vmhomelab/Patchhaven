@@ -11,12 +11,14 @@ const (
 	capabilityWingetPinned   = "wingetPinned"
 	capabilityWingetStoreApp = "wingetStoreApp"
 	capabilityInstallMeta    = "packageInstallMeta"
+	capabilityPackageSource  = "packageSource"
 )
 
 var (
 	serverAcceptsWingetPinned   atomic.Bool
 	serverAcceptsWingetStoreApp atomic.Bool
 	serverAcceptsInstallMeta    atomic.Bool
+	serverAcceptsPackageSource  atomic.Bool
 )
 
 func recordServerCapabilities(resp *models.PingResponse) {
@@ -26,6 +28,7 @@ func recordServerCapabilities(resp *models.PingResponse) {
 	serverAcceptsWingetPinned.Store(slices.Contains(resp.Capabilities, capabilityWingetPinned))
 	serverAcceptsWingetStoreApp.Store(slices.Contains(resp.Capabilities, capabilityWingetStoreApp))
 	serverAcceptsInstallMeta.Store(slices.Contains(resp.Capabilities, capabilityInstallMeta))
+	serverAcceptsPackageSource.Store(slices.Contains(resp.Capabilities, capabilityPackageSource))
 }
 
 // withServerSupportedFields drops fields an older server would reject. These flags are in the
@@ -33,6 +36,7 @@ func recordServerCapabilities(resp *models.PingResponse) {
 func withServerSupportedFields(pkgs []models.Package) []models.Package {
 	pinned, store := serverAcceptsWingetPinned.Load(), serverAcceptsWingetStoreApp.Load()
 	installMeta := serverAcceptsInstallMeta.Load()
+	source := serverAcceptsPackageSource.Load()
 	for i := range pkgs {
 		if !pinned {
 			pkgs[i].WingetPinned = false
@@ -42,6 +46,9 @@ func withServerSupportedFields(pkgs []models.Package) []models.Package {
 		}
 		if !installMeta {
 			pkgs[i].InstalledAt, pkgs[i].Publisher = "", ""
+		}
+		if !source {
+			pkgs[i].SourceName, pkgs[i].SourceVersion = "", ""
 		}
 	}
 	return pkgs

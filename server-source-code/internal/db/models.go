@@ -460,6 +460,8 @@ type HostPackage struct {
 	WuaUpdateType      *string          `json:"wua_update_type"`
 	InstalledAt        pgtype.Timestamp `json:"installed_at"`
 	Publisher          *string          `json:"publisher"`
+	SourceName         *string          `json:"source_name"`
+	SourceVersion      *string          `json:"source_version"`
 }
 
 type HostPendingConfig struct {
@@ -507,6 +509,30 @@ type HostVnc struct {
 	Address   string           `json:"address"`
 	Password  string           `json:"password"`
 	UpdatedAt pgtype.Timestamp `json:"updated_at"`
+}
+
+type HostVulnerability struct {
+	HostID           string           `json:"host_id"`
+	Cve              string           `json:"cve"`
+	Package          string           `json:"package"`
+	Packages         []string         `json:"packages"`
+	InstalledVersion string           `json:"installed_version"`
+	FixedVersion     *string          `json:"fixed_version"`
+	FixNote          string           `json:"fix_note"`
+	RestartFixes     bool             `json:"restart_fixes"`
+	Advisory         string           `json:"advisory"`
+	Severity         string           `json:"severity"`
+	SeverityRank     int16            `json:"severity_rank"`
+	Cvss             *float32         `json:"cvss"`
+	FirstSeenAt      pgtype.Timestamp `json:"first_seen_at"`
+}
+
+type HostVulnerabilityCheck struct {
+	HostID     string           `json:"host_id"`
+	Status     string           `json:"status"`
+	Release    string           `json:"release"`
+	Incomplete bool             `json:"incomplete"`
+	CheckedAt  pgtype.Timestamp `json:"checked_at"`
 }
 
 type Hypervisor struct {
@@ -1093,4 +1119,52 @@ type VmSnapshot struct {
 	CompletedAt   pgtype.Timestamp `json:"completed_at"`
 	DeletedAt     pgtype.Timestamp `json:"deleted_at"`
 	CreatedAt     pgtype.Timestamp `json:"created_at"`
+}
+
+type VulnAdvisory struct {
+	ID       int64    `json:"id"`
+	Feed     string   `json:"feed"`
+	Name     string   `json:"name"`
+	Cves     []string `json:"cves"`
+	Severity string   `json:"severity"`
+	FixNote  string   `json:"fix_note"`
+}
+
+type VulnCfe struct {
+	Cve         string           `json:"cve"`
+	Severity    string           `json:"severity"`
+	Cvss        *float32         `json:"cvss"`
+	Summary     string           `json:"summary"`
+	PublishedAt pgtype.Timestamp `json:"published_at"`
+}
+
+type VulnFeed struct {
+	Feed     string           `json:"feed"`
+	Revision string           `json:"revision"`
+	Releases []string         `json:"releases"`
+	SyncedAt pgtype.Timestamp `json:"synced_at"`
+}
+
+type VulnRange struct {
+	AdvisoryID int64   `json:"advisory_id"`
+	Release    string  `json:"release"`
+	Package    string  `json:"package"`
+	Introduced *string `json:"introduced"`
+	Fixed      *string `json:"fixed"`
+}
+
+type VulnSetting struct {
+	ID             int32            `json:"id"`
+	Enabled        bool             `json:"enabled"`
+	LastStartedAt  pgtype.Timestamp `json:"last_started_at"`
+	LastFinishedAt pgtype.Timestamp `json:"last_finished_at"`
+	LastSuccessAt  pgtype.Timestamp `json:"last_success_at"`
+	LastError      *string          `json:"last_error"`
+}
+
+type VulnSourcePackage struct {
+	Feed    string `json:"feed"`
+	Release string `json:"release"`
+	Package string `json:"package"`
+	Source  string `json:"source"`
 }

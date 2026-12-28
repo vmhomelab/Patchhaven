@@ -268,6 +268,15 @@ func main() {
 
 	httpHandler, guacdProc := server.NewRouter(ctx, cfg, db, rdb, registry, queueClient, queueInspector, ctxRegistry, poolCache, redisCache, notifyEmit, slog, frontendFS, homeAssistant)
 
+	// A new installation does not wait until tomorrow for its first vulnerability check. The
+	// lists that did not change since the last one are skipped.
+	go func() {
+		time.Sleep(time.Minute)
+		if err := queue.EnqueueVulnerabilitySync(queueClient, ""); err != nil {
+			slog.Debug("startup vulnerability check enqueue skipped", "error", err)
+		}
+	}()
+
 	var memstatsCancel context.CancelFunc
 	if cfg.EnablePprof {
 		memstatsCtx, cancel := context.WithCancel(context.Background())

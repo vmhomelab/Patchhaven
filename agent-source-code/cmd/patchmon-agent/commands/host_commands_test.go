@@ -181,3 +181,14 @@ func TestExecuteHostCommandDockerUpdateNeedsIntegration(t *testing.T) {
 		t.Fatalf("updated = %v, result = %+v", updated, out)
 	}
 }
+
+func TestPackageSourceOnlyReachesServersThatAcceptIt(t *testing.T) {
+	t.Cleanup(func() { serverAcceptsPackageSource.Store(false) })
+	for _, caps := range [][]string{nil, {capabilityPackageSource}} {
+		recordServerCapabilities(&models.PingResponse{Capabilities: caps})
+		p := withServerSupportedFields([]models.Package{{Name: "libssl3", SourceName: "openssl", SourceVersion: "3.0.15-1"}})[0]
+		if want := caps != nil; (p.SourceName != "") != want || (p.SourceVersion != "") != want {
+			t.Errorf("caps %v: %+v", caps, p)
+		}
+	}
+}

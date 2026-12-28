@@ -135,6 +135,8 @@ func sanitizeReportPayload(p *ReportPayload) {
 		pkg.WUASupportURL = sanitizeText(pkg.WUASupportURL)
 		pkg.InstalledAt = sanitizeText(pkg.InstalledAt)
 		pkg.Publisher = sanitizeText(pkg.Publisher)
+		pkg.SourceName = sanitizeText(pkg.SourceName)
+		pkg.SourceVersion = sanitizeText(pkg.SourceVersion)
 		sanitizeTextSlice(pkg.WUACategories)
 		pkg.WUAType = sanitizeText(pkg.WUAType)
 		pkg.WingetID = sanitizeText(pkg.WingetID)

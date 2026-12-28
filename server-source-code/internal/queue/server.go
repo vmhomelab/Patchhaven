@@ -17,6 +17,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/vmsnapshot"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/vulns"
 	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 )
@@ -91,6 +92,7 @@ func NewServer(opts asynq.RedisClientOpt, registry *agentregistry.Registry, db *
 			QueueContainerAutoUpdates:        2,
 			QueueVMSnapshots:                 2,
 			QueuePRTGPauses:                  2,
+			QueueVulnerabilities:             1,
 		},
 	})
 
@@ -168,6 +170,9 @@ func Mux(opts MuxOpts) *asynq.ServeMux {
 	mux.Handle(TypePatchSchedules, wrap(TypePatchSchedules, NewPatchSchedulesHandler(registry, db, opts.PoolCache, opts.QueueClient, opts.ResolveTimezone, prtg, log)))
 	mux.Handle(TypePRTGPauses, wrap(TypePRTGPauses, NewPRTGPausesHandler(db, opts.PoolCache, prtg, log)))
 	mux.Handle(TypeContainerAutoUpdates, wrap(TypeContainerAutoUpdates, NewContainerAutoUpdatesHandler(registry, db, opts.PoolCache, opts.ResolveTimezone, log)))
+	vulnerabilities := vulns.NewService(log)
+	mux.Handle(TypeVulnerabilitySync, wrap(TypeVulnerabilitySync, NewVulnerabilitySyncHandler(db, opts.PoolCache, vulnerabilities, log)))
+	mux.Handle(TypeVulnerabilityHostCheck, wrap(TypeVulnerabilityHostCheck, NewVulnerabilityHostCheckHandler(db, opts.PoolCache, opts.QueueClient, vulnerabilities)))
 	return mux
 }
 
@@ -353,6 +358,17 @@ func NewScheduler(opts asynq.RedisClientOpt, db *database.DB, log *slog.Logger) 
 		asynq.Unique(prtgPausesUniqueWindow),
 		asynq.Timeout(prtgPausesTimeout),
 		asynq.MaxRetry(0)); err != nil {
+		return nil, err
+	}
+
+	// The lists change during the day; what did not change is not downloaded again.
+	vulnerabilitySyncTask := asynq.NewTask(TypeVulnerabilitySync, nil)
+	if _, err := scheduler.Register("30 5 * * *", vulnerabilitySyncTask,
+		asynq.Queue(QueueVulnerabilities),
+		asynq.Unique(vulnerabilitySyncTimeout),
+		asynq.Timeout(vulnerabilitySyncTimeout),
+		asynq.MaxRetry(2),
+		asynq.Retention(AutomationRetention)); err != nil {
 		return nil, err
 	}
 

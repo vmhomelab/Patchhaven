@@ -22,10 +22,10 @@ const storedPageSize = () => {
 };
 
 /** Search, sort and paging state of one inventory list. */
-export const useListControls = () => {
+export const useListControls = (initialSort = { key: "name", dir: "asc" }) => {
 	const [searchTerm, setSearchTerm] = useState("");
 	const [search, setSearch] = useState("");
-	const [sort, setSort] = useState({ key: "name", dir: "asc" });
+	const [sort, setSort] = useState(initialSort);
 	const [page, setPage] = useState(1);
 	const [pageSize, setPageSizeState] = useState(storedPageSize);
 

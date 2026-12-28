@@ -49,7 +49,7 @@ func TestCanonicalPackagesHashWingetPinned(t *testing.T) {
 }
 
 func TestPingAdvertisesHashedPackageFieldCapabilities(t *testing.T) {
-	for _, want := range []string{"wingetPinned", "wingetStoreApp", "packageInstallMeta"} {
+	for _, want := range []string{"wingetPinned", "wingetStoreApp", "packageInstallMeta", "packageSource"} {
 		found := false
 		for _, c := range agentCapabilities {
 			found = found || c == want
@@ -86,6 +86,18 @@ func TestCanonicalPackagesHashInstallMeta(t *testing.T) {
 	// Same value the agent's TestPackagesHashInstallMeta pins.
 	const want = "a4f75e879c21a988091aca92ec0e54d78cf648e001b94e00b2a7e78186c00238"
 	got, err := CanonicalPackagesHash([]store.ReportPackage{{Name: "7-Zip", CurrentVersion: "24.08", InstalledAt: "2025-03-04", Publisher: "Igor Pavlov"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("hash = %s, the agent pins %s", got, want)
+	}
+}
+
+func TestCanonicalPackagesHashSource(t *testing.T) {
+	// Same value the agent's TestPackagesHashSource pins.
+	const want = "80fcff6938ada6ce8f97053299487e8bf4f86f12ac6fb145a81461c7a57d0af6"
+	got, err := CanonicalPackagesHash([]store.ReportPackage{{Name: "libssl3", CurrentVersion: "3.0.15-1+b1", SourceName: "openssl", SourceVersion: "3.0.15-1"}})
 	if err != nil {
 		t.Fatal(err)
 	}

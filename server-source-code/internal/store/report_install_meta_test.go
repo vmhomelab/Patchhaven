@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 )
@@ -32,5 +33,31 @@ func TestHostPackagesPayloadCarriesInstallMeta(t *testing.T) {
 	}
 	if rows[0]["installed_at"] != "2025-03-04 00:00:00" || rows[0]["publisher"] != "Debian" {
 		t.Errorf("row = %v", rows[0])
+	}
+}
+
+func TestProcessReportStoresPackageSource(t *testing.T) {
+	d, hosts := identityTestDB(t)
+	ctx := context.Background()
+	host := pendingHost(t, hosts)
+	source := func(body string) (name, version string) {
+		t.Helper()
+		var p ReportPayload
+		if err := json.Unmarshal([]byte(body), &p); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewReportStore(d).ProcessReport(ctx, host.ID, &p, FullReport(), ReportHashes{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.RawQueryRow(ctx, `SELECT COALESCE(source_name, '-'), COALESCE(source_version, '-') FROM host_packages WHERE host_id = $1`, host.ID).Scan(&name, &version); err != nil {
+			t.Fatal(err)
+		}
+		return name, version
+	}
+	if n, v := source(`{"packages":[{"name":"libssl3","currentVersion":"3.0.15-1+b1","sourceName":"openssl","sourceVersion":"3.0.15-1"}]}`); n != "openssl" || v != "3.0.15-1" {
+		t.Errorf("source = %q %q", n, v)
+	}
+	if n, v := source(`{"packages":[{"name":"libssl3","currentVersion":"3.0.15-1+b1"}]}`); n != "-" || v != "-" {
+		t.Errorf("source without the fields = %q %q", n, v)
 	}
 }

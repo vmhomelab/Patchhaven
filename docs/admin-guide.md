@@ -74,6 +74,7 @@ Patchhaven uses a lightweight agent model:
 | **Docker** | Container discovery and status tracking, and [container updates](#updating-a-container) by hand or automatically |
 | **Disk Usage** | Usage of every volume, with an alert when [disk space](#disk-usage) runs low |
 | **OS Support** | Until when the [operating system](#os-support) of a host gets security updates, with an alert before they end |
+| **Vulnerabilities** | Which known [vulnerabilities (CVEs)](#vulnerabilities) are open on which Linux and Windows host, how severe they are and which update closes them |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
 | **Software Inventory** | Every installed program on every Linux, FreeBSD and Windows host, with version, publisher and install date, searchable and exportable as CSV, plus a page per host with its hardware, disks and network |
 | **Remote Actions** | Reboot hosts from the browser; on Windows also uninstall and block updates and run PowerShell |
@@ -754,6 +755,7 @@ The tab strip is context-aware. Some tabs only appear under certain conditions:
 | **Docker** | Conditional | Only when the host has reported a working Docker integration. Gated by the `docker` module; shows a PLUS badge if your plan doesn't have it. |
 | **Patching** | Yes | Gated by the `patching` module; shows a tier badge if your plan doesn't have it. |
 | **Snapshots** | Conditional | The [snapshots](#vm-snapshots) of the VM this host runs in. Shown once a connection to Proxmox VE, vSphere or Contabo is set up. |
+| **Vulnerabilities** | Conditional | The [known vulnerabilities](#vulnerabilities) that are open on this host. Shown to users with `can_view_packages`. |
 | **Compliance** | Conditional | Only when the host has reported the compliance integration. Gated by the `compliance` module. |
 | **Console** | Conditional | The [screen of the VM](#vm-console) this host runs in. Shown to users with `can_use_remote_access`. |
 | **Terminal** | Yes | Browser-based SSH. Windows hosts need OpenSSH Server enabled. Gated by the `ssh_terminal` module. |
@@ -1456,6 +1458,41 @@ Click a host to see everything Patchhaven knows about it on one page:
 - **Installed software:** the Software list for this host only, with the same search, sorting and CSV export.
 
 **Manage host** opens the [Host Detail Page](#host-detail-page), where you patch and configure the host.
+
+<a id="vulnerabilities"></a>
+
+### Vulnerabilities
+
+**Assets → Vulnerabilities** (`/vulnerabilities`) lists the known vulnerabilities (CVEs) that are open on your hosts, the most severe first. It needs `can_view_packages` and `can_view_hosts`.
+
+- **Severity** comes from the CVSS score, or from the vendor's own rating where there is no score. **Not rated** means nobody has rated the CVE yet.
+- **Fix** says whether an update is available. Open a row to see each affected host with its installed version, the version that fixes the CVE and the vendor's advisory. For Windows the KB number of the update is shown.
+- **Installed, restart the host** means that the fixed kernel is installed, but the host still runs the old one.
+- **Needs Ubuntu Pro** and **needs SUSE LTSS** mark fixes that are only available with that subscription.
+- The **Hosts** tab counts the open CVEs of each host. The same list for one host is on the **Vulnerabilities** tab of its page.
+
+A host is checked again after every report with changed packages, so a CVE disappears once the update is installed and the agent has reported.
+
+#### Which systems are checked
+
+| System | Source | Also lists CVEs without a fix |
+|---|---|:---:|
+| Debian | Debian Security Tracker | Yes |
+| Ubuntu | Ubuntu Security Notices | No |
+| Alpine | Alpine security database | No |
+| RHEL, CentOS Linux, Rocky Linux, AlmaLinux | Advisories of Red Hat, Rocky Linux and AlmaLinux | No |
+| SLES, openSUSE Leap and Tumbleweed | SUSE advisories | No |
+| Windows and Windows Server | Microsoft security updates of the last 36 months | No |
+
+For Windows this covers the operating system, not other programs such as browsers or Office. Arch Linux, Fedora, CentOS Stream, Oracle Linux, Alpine edge and FreeBSD are not checked, and the **Hosts** tab says so. Kernels that do not come from the distribution, such as those of Proxmox VE, are not checked either, and neither are programs installed without the package manager or inside containers.
+
+Debian, Ubuntu and Alpine list vulnerabilities by source package, which older agents do not report. Until the agent is updated, such a host is marked as incomplete.
+
+#### Where the data comes from
+
+Once a day the server downloads the public lists it needs, from `osv-vulnerabilities.storage.googleapis.com` ([OSV](https://osv.dev), run by Google) and `api.msrc.microsoft.com` (Microsoft, only if there are Windows hosts). Both need outbound HTTPS. The comparison with your packages happens on your server, and no data about your hosts is sent. Which lists it downloads does show which distributions you use.
+
+**Check now** looks for new entries right away. If a list cannot be downloaded, the page says so and keeps the last state. Users with `can_manage_settings` can switch the check off with **Check daily**, which also removes the results.
 
 ### Related Pages
 
@@ -5621,7 +5658,7 @@ Read-only access to dashboards, hosts, packages, reports, and logs.
 |----------------|-------|--------------------------|
 | `can_view_dashboard` | View Dashboard | View the main dashboard and its stat panels |
 | `can_view_hosts` | View Hosts | See the host list, host detail pages, and connection status |
-| `can_view_packages` | View Packages | See the package inventory across all hosts |
+| `can_view_packages` | View Packages | See the package inventory across all hosts; with `can_view_hosts`, also the [vulnerabilities](#vulnerabilities) |
 | `can_view_reports` | View Reports | See compliance scan results and alert reports |
 | `can_view_notification_logs` | View Notification Logs | See notification delivery history and status |
 
@@ -5656,7 +5693,7 @@ Organisation-wide control.
 | `can_view_users` | View Users | See the user list and account details |
 | `can_manage_users` | Manage Users | Create, edit and delete user accounts |
 | `can_manage_superusers` | Manage Superusers | Manage `superadmin` accounts and elevated privileges, and turn OIDC / SSO on or off or change its provider, client credentials, redirect URI, local login, the password fallback during an SSO outage, user auto-creation, email trust, role sync and role mapping |
-| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo |
+| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo, the vulnerability check |
 | `can_manage_notifications` | Manage Notifications | Configure notification destinations and routing rules |
 | `can_export_data` | Export Data | Download and export data and reports |
 | `can_run_scripts` | Run Scripts | Run PowerShell commands on Windows hosts, and scripts before and after patching on any host, with full rights on hosts that allow it, and read their output |
