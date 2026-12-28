@@ -1618,6 +1618,11 @@ func nonEmpty(s string) *string {
 	return &s
 }
 
+// PRTGPauses returns the devices that were paused in PRTG for a run.
+func (s *PatchRunsStore) PRTGPauses(ctx context.Context, runID string) ([]db.PrtgPause, error) {
+	return s.db.DB(ctx).Queries.ListPRTGPausesOfRun(ctx, runID)
+}
+
 // Snapshot returns the VM snapshot taken for a run, or nil.
 func (s *PatchRunsStore) Snapshot(ctx context.Context, runID string) (*db.VmSnapshot, error) {
 	snap, err := s.db.DB(ctx).Queries.GetVMSnapshotByRun(ctx, runID)

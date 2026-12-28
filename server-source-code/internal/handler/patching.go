@@ -679,6 +679,13 @@ func (h *PatchingHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp["snapshot"] = patchRunSnapshotResponse(run, snapshot)
+	pauses, err := h.patchRuns.PRTGPauses(r.Context(), run.ID)
+	if err != nil {
+		h.log.Error("patching: failed to load PRTG pauses of run", "patch_run_id", run.ID, "error", err)
+		JSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to load patch run"})
+		return
+	}
+	resp["prtg_pauses"] = patchRunPRTGResponse(pauses)
 	h.attachPackageIDs(r.Context(), []map[string]interface{}{resp})
 	if host, err := h.hosts.GetByID(r.Context(), run.HostID); err == nil && host != nil {
 		if hosts, ok := resp["hosts"].(map[string]interface{}); ok {

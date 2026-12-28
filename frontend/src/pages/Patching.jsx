@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
 	AlertTriangle,
+	BellOff,
 	CalendarClock,
 	Camera,
 	CheckCircle,
@@ -39,6 +40,7 @@ import { CompactPackageSummary } from "../components/PackageListDisplay";
 import { PatchRunStatusBadge } from "../components/PatchRunStatusBadge";
 import PatchWizard from "../components/PatchWizard";
 import ExclusionsTab from "../components/patching/ExclusionsTab";
+import PrtgTab from "../components/patching/PrtgTab";
 import SchedulesTab from "../components/patching/SchedulesTab";
 import ScriptsTab from "../components/patching/ScriptsTab";
 import SnapshotsTab from "../components/patching/SnapshotsTab";
@@ -71,6 +73,7 @@ const PATCHING_TABS = [
 	{ id: "exclusions", label: "Exclusions", icon: PackageX },
 	{ id: "scripts", label: "Scripts", icon: SquareTerminal },
 	{ id: "snapshots", label: "Snapshots", icon: Camera },
+	{ id: "prtg", label: "PRTG", icon: BellOff },
 ];
 const TAB_IDS = PATCHING_TABS.map((tab) => tab.id);
 
@@ -558,6 +561,7 @@ const Patching = () => {
 			{activeTab === "exclusions" && <ExclusionsTab />}
 			{activeTab === "scripts" && <ScriptsTab />}
 			{activeTab === "snapshots" && <SnapshotsTab />}
+			{activeTab === "prtg" && <PrtgTab />}
 
 			{/* Flow 7: Approve wizard - single-row Approve/Skip & Patch and
 			    bulk Approve selected both route through here. Step 3 only

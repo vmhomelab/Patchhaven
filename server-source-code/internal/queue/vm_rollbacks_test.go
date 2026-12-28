@@ -10,6 +10,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/agentregistry"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/hypervisor/proxmoxtest"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/vmsnapshot"
@@ -47,7 +48,7 @@ func TestRollbackIsCarriedOutWhileNothingIsPatched(t *testing.T) {
 	registry := agentregistry.New()
 	registry.Register(run.ApiID, true, "")
 	payload, _ := json.Marshal(run)
-	patch := NewRunPatchHandler(registry, store.NewPatchRunsStore(f.d), nil, f.queue, log, f.d, snapshots, nil)
+	patch := NewRunPatchHandler(registry, store.NewPatchRunsStore(f.d), nil, f.queue, log, f.d, snapshots, nil, prtgpause.New(enc, registry, log))
 	if err := patch.ProcessTask(ctx, asynq.NewTask(TypeRunPatch, payload)); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtime"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/util"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/vmsnapshot"
@@ -89,6 +90,7 @@ func NewServer(opts asynq.RedisClientOpt, registry *agentregistry.Registry, db *
 			QueuePatchSchedules:              2,
 			QueueContainerAutoUpdates:        2,
 			QueueVMSnapshots:                 2,
+			QueuePRTGPauses:                  2,
 		},
 	})
 
@@ -159,10 +161,12 @@ func Mux(opts MuxOpts) *asynq.ServeMux {
 	mux.Handle(TypeInstallComplianceTools, wrap(TypeInstallComplianceTools, NewInstallComplianceToolsHandler(registry, db, opts.PoolCache, opts.RDB, opts.RedisCache, log)))
 	patchRunsStore := store.NewPatchRunsStore(&hostctx.DBResolver{Default: db})
 	snapshots := vmsnapshot.New(opts.Enc, log)
-	mux.Handle(TypeRunPatch, wrap(TypeRunPatch, NewRunPatchHandler(registry, patchRunsStore, opts.PoolCache, opts.QueueClient, log, &hostctx.DBResolver{Default: db}, snapshots, opts.Emit)))
+	prtg := prtgpause.New(opts.Enc, registry, log)
+	mux.Handle(TypeRunPatch, wrap(TypeRunPatch, NewRunPatchHandler(registry, patchRunsStore, opts.PoolCache, opts.QueueClient, log, &hostctx.DBResolver{Default: db}, snapshots, opts.Emit, prtg)))
 	mux.Handle(TypeVMSnapshots, wrap(TypeVMSnapshots, NewVMSnapshotsHandler(db, opts.PoolCache, snapshots, log)))
 	mux.Handle(TypeVMRollback, wrap(TypeVMRollback, NewVMRollbackHandler(db, opts.PoolCache, opts.QueueClient, snapshots, log)))
-	mux.Handle(TypePatchSchedules, wrap(TypePatchSchedules, NewPatchSchedulesHandler(registry, db, opts.PoolCache, opts.QueueClient, opts.ResolveTimezone, log)))
+	mux.Handle(TypePatchSchedules, wrap(TypePatchSchedules, NewPatchSchedulesHandler(registry, db, opts.PoolCache, opts.QueueClient, opts.ResolveTimezone, prtg, log)))
+	mux.Handle(TypePRTGPauses, wrap(TypePRTGPauses, NewPRTGPausesHandler(db, opts.PoolCache, prtg, log)))
 	mux.Handle(TypeContainerAutoUpdates, wrap(TypeContainerAutoUpdates, NewContainerAutoUpdatesHandler(registry, db, opts.PoolCache, opts.ResolveTimezone, log)))
 	return mux
 }
@@ -339,6 +343,15 @@ func NewScheduler(opts asynq.RedisClientOpt, db *database.DB, log *slog.Logger) 
 		asynq.Queue(QueueVMSnapshots),
 		asynq.Unique(vmSnapshotsUniqueWindow),
 		asynq.Timeout(vmSnapshotsTimeout),
+		asynq.MaxRetry(0)); err != nil {
+		return nil, err
+	}
+
+	prtgPausesTask := asynq.NewTask(TypePRTGPauses, nil)
+	if _, err := scheduler.Register("* * * * *", prtgPausesTask,
+		asynq.Queue(QueuePRTGPauses),
+		asynq.Unique(prtgPausesUniqueWindow),
+		asynq.Timeout(prtgPausesTimeout),
 		asynq.MaxRetry(0)); err != nil {
 		return nil, err
 	}

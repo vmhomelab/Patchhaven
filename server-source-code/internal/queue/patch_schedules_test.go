@@ -15,6 +15,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtest"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtime"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
@@ -63,7 +64,8 @@ type scheduleFixture struct {
 func newScheduleFixture(t *testing.T) *scheduleFixture {
 	f := &scheduleFixture{t: t, d: pgtest.OpenEmpty(t), agents: &fakeMessenger{offline: map[string]bool{}}, queue: &fakeQueue{}, tz: "Europe/Berlin"}
 	f.now = time.Date(2027, 1, 10, 2, 0, 30, 0, time.UTC) // Sunday 03:00:30 in Berlin
-	f.h = NewPatchSchedulesHandler(f.agents, f.d, nil, f.queue, func(*string) string { return f.tz }, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	f.h = NewPatchSchedulesHandler(f.agents, f.d, nil, f.queue, func(*string) string { return f.tz }, prtgpause.New(nil, f.agents, log), log)
 	f.h.now = func() time.Time { return f.now }
 	f.exec(`INSERT INTO settings (id, updated_at) SELECT 'test', NOW() WHERE NOT EXISTS (SELECT 1 FROM settings)`)
 	return f

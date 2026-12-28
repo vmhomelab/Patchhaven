@@ -14,6 +14,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtime"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
@@ -62,13 +63,14 @@ type PatchSchedulesHandler struct {
 	poolCache       *hostctx.PoolCache
 	tasks           taskEnqueuer
 	resolveTimezone func(*string) string
+	prtg            *prtgpause.Service
 	log             *slog.Logger
 	now             func() time.Time
 }
 
 // NewPatchSchedulesHandler creates the handler.
-func NewPatchSchedulesHandler(agents agentMessenger, defaultDB *database.DB, poolCache *hostctx.PoolCache, tasks taskEnqueuer, resolveTimezone func(*string) string, log *slog.Logger) *PatchSchedulesHandler {
-	return &PatchSchedulesHandler{agents: agents, defaultDB: defaultDB, poolCache: poolCache, tasks: tasks, resolveTimezone: resolveTimezone, log: log, now: time.Now}
+func NewPatchSchedulesHandler(agents agentMessenger, defaultDB *database.DB, poolCache *hostctx.PoolCache, tasks taskEnqueuer, resolveTimezone func(*string) string, prtg *prtgpause.Service, log *slog.Logger) *PatchSchedulesHandler {
+	return &PatchSchedulesHandler{agents: agents, defaultDB: defaultDB, poolCache: poolCache, tasks: tasks, resolveTimezone: resolveTimezone, prtg: prtg, log: log, now: time.Now}
 }
 
 // ProcessTask implements asynq.Handler.
@@ -317,6 +319,7 @@ func (h *PatchSchedulesHandler) restartHost(ctx context.Context, d *database.DB,
 	if err != nil {
 		return err
 	}
+	h.prtg.Pause(ctx, d, prtgpause.Work{HostID: run.HostID, CommandID: id, RestartAt: h.now().Add(scheduleRebootDelaySeconds * time.Second)})
 	if err := h.agents.SendJSON(run.ApiID, map[string]string{"type": "run_command", "command_id": id}); err != nil {
 		return errors.Join(err, commands.FailPending(ctx, id, "The agent could not be reached"))
 	}

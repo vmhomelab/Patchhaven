@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
@@ -17,6 +18,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/middleware"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/safeconv"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -55,12 +57,19 @@ type HostCommandsHandler struct {
 	agents      agentMessenger
 	db          database.DBProvider
 	notify      *notifications.Emitter
+	prtg        *prtgpause.Service
 	log         *slog.Logger
 }
 
 // NewHostCommandsHandler creates a new host commands handler.
 func NewHostCommandsHandler(commands *store.HostCommandsStore, hosts *store.HostsStore, docker *store.DockerStore, permissions *store.PermissionsStore, audit *store.AuditLogsStore, agents agentMessenger, log *slog.Logger) *HostCommandsHandler {
 	return &HostCommandsHandler{commands: commands, hosts: hosts, docker: docker, permissions: permissions, audit: audit, agents: agents, log: log}
+}
+
+// WithMonitoringPause pauses the sensors of hosts in PRTG before they restart.
+func (h *HostCommandsHandler) WithMonitoringPause(db database.DBProvider, prtg *prtgpause.Service) *HostCommandsHandler {
+	h.db, h.prtg = db, prtg
+	return h
 }
 
 // WithNotifications makes failed automatic container updates raise an event.
@@ -311,6 +320,9 @@ func (h *HostCommandsHandler) start(r *http.Request, host *models.Host, c store.
 		return "", "The command could not be saved"
 	}
 	h.recordAudit(r, "host_command_"+c.Kind, c, id, host)
+	if c.Kind == store.HostCommandReboot && h.prtg != nil {
+		h.prtg.Pause(r.Context(), h.db.DB(r.Context()), prtgpause.Work{HostID: host.ID, CommandID: id, RestartAt: time.Now().Add(time.Duration(c.DelaySeconds) * time.Second)})
+	}
 	// Only the ID travels over the WebSocket. The agent fetches the command itself, which
 	// also stops a message delivered twice from running it twice.
 	if err := h.agents.SendJSON(host.ApiID, map[string]string{"type": "run_command", "command_id": id}); err != nil {

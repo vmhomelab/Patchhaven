@@ -2,10 +2,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "../../contexts/ToastContext";
-import { formatDate, formatError } from "../../utils/api";
+import { formatError } from "../../utils/api";
 import { patchingAPI } from "../../utils/patchingApi";
 import ModalPortal from "../ui/ModalPortal";
-import { Check } from "./ScheduleTimeFields";
+import CertificateNotice from "./CertificateNotice";
 
 export const KINDS = {
 	proxmox: {
@@ -33,8 +33,6 @@ export const KINDS = {
 		hint: "You find all four values in the Contabo Customer Control Panel under API. Contabo offers snapshots only for some products, and the plan limits how many a VPS can have.",
 	},
 };
-
-const groupHex = (hex) => hex.toUpperCase().match(/../g).join(":");
 
 const HypervisorModal = ({ hypervisor, onClose }) => {
 	const queryClient = useQueryClient();
@@ -234,30 +232,12 @@ const HypervisorModal = ({ hypervisor, onClose }) => {
 							/>
 						</label>
 						{certificate && (
-							<div
-								role="alert"
-								className="rounded-lg bg-warning-50 dark:bg-warning-900/30 border border-warning-200 dark:border-warning-600 p-3 space-y-2 text-sm text-warning-800 dark:text-warning-200"
-							>
-								<p>
-									{form.cert_fingerprint
-										? "The certificate of the server has changed."
-										: "The certificate of the server is self-signed or not valid for this address."}{" "}
-									Compare the SHA-256 fingerprint with the one the server shows,
-									then confirm it.
-								</p>
-								<p className="font-mono text-xs break-all">
-									{groupHex(certificate.fingerprint)}
-								</p>
-								<p className="text-xs break-words">
-									{certificate.subject}, valid until{" "}
-									{formatDate(certificate.not_after)}
-								</p>
-								<Check
-									label="I trust this certificate"
-									checked={trusted}
-									onChange={(e) => setTrusted(e.target.checked)}
-								/>
-							</div>
+							<CertificateNotice
+								certificate={certificate}
+								changed={Boolean(form.cert_fingerprint)}
+								trusted={trusted}
+								onTrust={setTrusted}
+							/>
 						)}
 						<div className="flex justify-end gap-3">
 							<button

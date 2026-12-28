@@ -116,7 +116,7 @@ func NormalizeURL(kind, raw string) (string, error) {
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" {
-		return "", errors.New("enter the address of the server, such as https://pve.example.com:8006")
+		return "", errors.New("enter the address of the server, such as https://server.example.com")
 	}
 	if u.Scheme != "https" {
 		return "", errors.New("the address must start with https://")
@@ -159,8 +159,15 @@ func Connect(ctx context.Context, cfg Config) (Client, error) {
 }
 
 func newHTTPClient(cfg Config, host string) *http.Client {
-	client := netguard.GuardedLocalClient(requestTimeout)
-	client.Transport.(*http.Transport).TLSClientConfig = tlsConfig(cfg.Fingerprint, host)
+	return NewHTTPClient(requestTimeout, cfg.Fingerprint, host)
+}
+
+// NewHTTPClient returns a client for a server in the local network. Its certificate must be the
+// one with the given SHA-256 fingerprint, or valid for the host when that is empty. Otherwise
+// requests fail with a CertificateError.
+func NewHTTPClient(timeout time.Duration, fingerprint, host string) *http.Client {
+	client := netguard.GuardedLocalClient(timeout)
+	client.Transport.(*http.Transport).TLSClientConfig = tlsConfig(fingerprint, host)
 	return client
 }
 

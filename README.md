@@ -26,6 +26,7 @@ Everything runs in your own network, and Patchhaven sends no usage statistics.
 ### Safe patching
 
 - **Snapshot before patching.** Takes a VM snapshot on Proxmox VE, VMware vSphere or at Contabo before the updates are installed. If something goes wrong, roll back from the page of the host.
+- **No false alarms in PRTG.** Pauses the sensors of a host while it is patched or restarted, and resumes them once it is back.
 - **Service check afterwards.** Warns you when a service that ran before no longer runs after patching or a restart.
 - **Schedules and restarts.** Recurring patch runs, with a restart of Linux hosts where you want one.
 - **Your own scripts.** Run a script on the host before and after patching.

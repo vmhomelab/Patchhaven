@@ -728,6 +728,47 @@ type PatchScriptSet struct {
 	UpdatedAt      pgtype.Timestamp `json:"updated_at"`
 }
 
+type PrtgExcludedHost struct {
+	HostID string `json:"host_id"`
+}
+
+type PrtgHostDevice struct {
+	HostID     string `json:"host_id"`
+	ServerID   string `json:"server_id"`
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+}
+
+type PrtgPause struct {
+	ID           string             `json:"id"`
+	ServerID     string             `json:"server_id"`
+	DeviceID     int64              `json:"device_id"`
+	DeviceName   string             `json:"device_name"`
+	HostID       *string            `json:"host_id"`
+	HostName     string             `json:"host_name"`
+	PatchRunID   *string            `json:"patch_run_id"`
+	CommandID    *string            `json:"command_id"`
+	Status       string             `json:"status"`
+	ErrorMessage *string            `json:"error_message"`
+	RestartAt    pgtype.Timestamp   `json:"restart_at"`
+	BootTime     pgtype.Timestamptz `json:"boot_time"`
+	PausedUntil  pgtype.Timestamp   `json:"paused_until"`
+	EndedAt      pgtype.Timestamp   `json:"ended_at"`
+	ResumedAt    pgtype.Timestamp   `json:"resumed_at"`
+	CreatedAt    pgtype.Timestamp   `json:"created_at"`
+}
+
+type PrtgServer struct {
+	ID              string           `json:"id"`
+	Name            string           `json:"name"`
+	Url             string           `json:"url"`
+	ApiKey          string           `json:"api_key"`
+	CertFingerprint string           `json:"cert_fingerprint"`
+	MaxPauseMinutes int32            `json:"max_pause_minutes"`
+	CreatedAt       pgtype.Timestamp `json:"created_at"`
+	UpdatedAt       pgtype.Timestamp `json:"updated_at"`
+}
+
 type ReleaseNotesAcceptance struct {
 	ID         string           `json:"id"`
 	UserID     string           `json:"user_id"`

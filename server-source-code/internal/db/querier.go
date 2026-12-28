@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	AbortPendingPatchRunItems(ctx context.Context, arg AbortPendingPatchRunItemsParams) error
 	ActivateScheduledPatchRun(ctx context.Context, id string) (int64, error)
+	AddPRTGHostDevice(ctx context.Context, arg AddPRTGHostDeviceParams) error
 	AppendHostCommandOutput(ctx context.Context, arg AppendHostCommandOutputParams) (int64, error)
 	AppendPatchRunScriptOutput(ctx context.Context, arg AppendPatchRunScriptOutputParams) (int64, error)
 	BlockHostUpdate(ctx context.Context, arg BlockHostUpdateParams) error
@@ -121,10 +122,13 @@ type Querier interface {
 	// the operator re-enables docker. If the agent was already streaming docker
 	// data (docker_enabled stays true) the hash is left alone.
 	ClearHostDockerHashOnEnable(ctx context.Context, arg ClearHostDockerHashOnEnableParams) error
+	ClearPRTGHostDevices(ctx context.Context, hostID string) error
 	ClearPatchRunReboot(ctx context.Context, id string) (int64, error)
 	ClearScheduledAt(ctx context.Context, id string) error
 	ClearUserOidcLink(ctx context.Context, id string) error
 	ConsumeTfaBackupCode(ctx context.Context, arg ConsumeTfaBackupCodeParams) (int64, error)
+	// Lets a pause go on for a restart, or for another try to start its run.
+	ContinuePRTGPause(ctx context.Context, arg ContinuePRTGPauseParams) error
 	// An approved run gets the scripts that were chosen for the validated one.
 	CopyPatchRunScripts(ctx context.Context, arg CopyPatchRunScriptsParams) error
 	CountActiveAdmins(ctx context.Context) (int64, error)
@@ -193,6 +197,7 @@ type Querier interface {
 	CreateNotificationDestination(ctx context.Context, arg CreateNotificationDestinationParams) (NotificationDestination, error)
 	CreateNotificationRoute(ctx context.Context, arg CreateNotificationRouteParams) (NotificationRoute, error)
 	CreateOidcUser(ctx context.Context, arg CreateOidcUserParams) error
+	CreatePRTGServer(ctx context.Context, arg CreatePRTGServerParams) (PrtgServer, error)
 	CreatePackageExclusion(ctx context.Context, arg CreatePackageExclusionParams) (PackageExclusion, error)
 	CreatePatchPolicy(ctx context.Context, arg CreatePatchPolicyParams) error
 	CreatePatchPolicyAssignment(ctx context.Context, arg CreatePatchPolicyAssignmentParams) error
@@ -243,6 +248,7 @@ type Querier interface {
 	// decide whether to keep looping.
 	DeleteOldUpdateHistoryBatch(ctx context.Context, arg DeleteOldUpdateHistoryBatchParams) (int64, error)
 	DeleteOldestTfaRememberSession(ctx context.Context, userID string) error
+	DeletePRTGServer(ctx context.Context, id string) (int64, error)
 	DeletePackageExclusion(ctx context.Context, id string) (int64, error)
 	DeletePackagesByIDs(ctx context.Context, dollar_1 []string) error
 	DeletePatchPolicy(ctx context.Context, id string) error
@@ -271,6 +277,7 @@ type Querier interface {
 	DismissHostIdentityConflict(ctx context.Context, id string) (int64, error)
 	DismissHostServiceIssues(ctx context.Context, arg DismissHostServiceIssuesParams) ([]string, error)
 	EnableContainerAutoUpdate(ctx context.Context, arg EnableContainerAutoUpdateParams) error
+	ExcludePRTGHost(ctx context.Context, hostID string) error
 	ExistsByUsernameOrEmail(ctx context.Context, arg ExistsByUsernameOrEmailParams) (bool, error)
 	ExistsPatchPolicyExclusion(ctx context.Context, arg ExistsPatchPolicyExclusionParams) (bool, error)
 	ExpireVMSnapshot(ctx context.Context, id string) (int64, error)
@@ -291,9 +298,12 @@ type Querier interface {
 	FindSessionWithTfaBypass(ctx context.Context, arg FindSessionWithTfaBypassParams) (FindSessionWithTfaBypassRow, error)
 	FindValidTrustedDevice(ctx context.Context, arg FindValidTrustedDeviceParams) (UserTrustedDevice, error)
 	FinishHostCommand(ctx context.Context, arg FinishHostCommandParams) (HostCommand, error)
+	FinishPRTGPause(ctx context.Context, arg FinishPRTGPauseParams) error
 	// Also accepts a script whose start was never reported because the server was away.
 	FinishPatchRunScript(ctx context.Context, arg FinishPatchRunScriptParams) (int64, error)
 	GetAcceptedVersionsByUserID(ctx context.Context, userID string) ([]string, error)
+	// A pause with what decides whether it can end. A run is queued for a moment after its pause.
+	GetActivePRTGPause(ctx context.Context, arg GetActivePRTGPauseParams) (GetActivePRTGPauseRow, error)
 	GetAlertActionByName(ctx context.Context, name string) (AlertAction, error)
 	GetAlertByID(ctx context.Context, id string) (GetAlertByIDRow, error)
 	GetAlertConfigByType(ctx context.Context, alertType string) (GetAlertConfigByTypeRow, error)
@@ -449,6 +459,7 @@ type Querier interface {
 	GetNotificationRouteByID(ctx context.Context, id string) (NotificationRoute, error)
 	GetOSDistribution(ctx context.Context) ([]GetOSDistributionRow, error)
 	GetOSDistributionByTypeAndVersion(ctx context.Context) ([]GetOSDistributionByTypeAndVersionRow, error)
+	GetPRTGServer(ctx context.Context, id string) (PrtgServer, error)
 	GetPackageByID(ctx context.Context, id string) (Package, error)
 	GetPackageByName(ctx context.Context, name string) (Package, error)
 	GetPackageExclusion(ctx context.Context, id string) (PackageExclusion, error)
@@ -532,6 +543,7 @@ type Querier interface {
 	HostHasActivePatchRun(ctx context.Context, hostID string) (bool, error)
 	HostHasJobHistory(ctx context.Context, arg HostHasJobHistoryParams) (bool, error)
 	HostInHostGroup(ctx context.Context, arg HostInHostGroupParams) (bool, error)
+	IncludePRTGHost(ctx context.Context, hostID string) error
 	IncrementAutoEnrollmentHostsCreated(ctx context.Context, id string) error
 	InsertAlertHistory(ctx context.Context, arg InsertAlertHistoryParams) (AlertHistory, error)
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
@@ -544,6 +556,7 @@ type Querier interface {
 	InsertHostRepository(ctx context.Context, arg InsertHostRepositoryParams) error
 	InsertJobHistory(ctx context.Context, arg InsertJobHistoryParams) error
 	InsertNotificationDeliveryLog(ctx context.Context, arg InsertNotificationDeliveryLogParams) (NotificationDeliveryLog, error)
+	InsertPRTGPause(ctx context.Context, arg InsertPRTGPauseParams) error
 	InsertPatchRunItems(ctx context.Context, arg InsertPatchRunItemsParams) error
 	InsertPatchRunScript(ctx context.Context, arg InsertPatchRunScriptParams) error
 	InsertReleaseNotesAcceptance(ctx context.Context, arg InsertReleaseNotesAcceptanceParams) (string, error)
@@ -560,6 +573,8 @@ type Querier interface {
 	InsertVMSnapshot(ctx context.Context, arg InsertVMSnapshotParams) (VmSnapshot, error)
 	ListActiveAlertsByType(ctx context.Context, type_ string) ([]ListActiveAlertsByTypeRow, error)
 	ListActiveComplianceScans(ctx context.Context) ([]ListActiveComplianceScansRow, error)
+	ListActivePRTGPauseIDs(ctx context.Context) ([]ListActivePRTGPauseIDsRow, error)
+	ListActivePRTGPausesOfDevice(ctx context.Context, arg ListActivePRTGPausesOfDeviceParams) ([]PrtgPause, error)
 	ListActivePatchRuns(ctx context.Context) ([]ListActivePatchRunsRow, error)
 	ListActiveUsers(ctx context.Context) ([]User, error)
 	ListActiveVMRollbacks(ctx context.Context) ([]VmRollback, error)
@@ -613,6 +628,10 @@ type Querier interface {
 	ListOrphanedImages(ctx context.Context) ([]ListOrphanedImagesRow, error)
 	ListOrphanedPackages(ctx context.Context) ([]ListOrphanedPackagesRow, error)
 	ListOrphanedRepositories(ctx context.Context) ([]ListOrphanedRepositoriesRow, error)
+	ListPRTGHostDevices(ctx context.Context) ([]PrtgHostDevice, error)
+	ListPRTGHosts(ctx context.Context) ([]ListPRTGHostsRow, error)
+	ListPRTGPausesOfRun(ctx context.Context, patchRunID string) ([]PrtgPause, error)
+	ListPRTGServers(ctx context.Context) ([]PrtgServer, error)
 	ListPackageExclusions(ctx context.Context) ([]PackageExclusion, error)
 	ListPackageIDsByNames(ctx context.Context, names []string) ([]ListPackageIDsByNamesRow, error)
 	// patch_policies
@@ -644,6 +663,7 @@ type Querier interface {
 	ListPatchScriptSets(ctx context.Context) ([]PatchScriptSet, error)
 	ListPendingPatchRunItems(ctx context.Context, patchRunID string) ([]PatchRunItem, error)
 	ListPendingSecurityUpdates(ctx context.Context, hostID string) ([]ListPendingSecurityUpdatesRow, error)
+	ListRecentPRTGPauses(ctx context.Context, limit int32) ([]ListRecentPRTGPausesRow, error)
 	ListRecentPatchRuns(ctx context.Context, arg ListRecentPatchRunsParams) ([]ListRecentPatchRunsRow, error)
 	ListRepositories(ctx context.Context, arg ListRepositoriesParams) ([]ListRepositoriesRow, error)
 	ListRoles(ctx context.Context) ([]RolePermission, error)
@@ -688,9 +708,11 @@ type Querier interface {
 	MarkValidationApproved(ctx context.Context, arg MarkValidationApprovedParams) (int64, error)
 	MoveContainerAutoUpdates(ctx context.Context, arg MoveContainerAutoUpdatesParams) error
 	MovePatchSchedule(ctx context.Context, arg MovePatchScheduleParams) error
+	PRTGDeviceResumedSince(ctx context.Context, arg PRTGDeviceResumedSinceParams) (bool, error)
 	PatchRunHasScripts(ctx context.Context, patchRunID string) (bool, error)
 	// Keeps the newest commands of a host; one still in progress is never removed.
 	PruneHostCommands(ctx context.Context, arg PruneHostCommandsParams) error
+	PrunePRTGPauses(ctx context.Context, createdAt pgtype.Timestamp) error
 	ReissueHostApiKey(ctx context.Context, arg ReissueHostApiKeyParams) (int64, error)
 	RequeuePatchRun(ctx context.Context, arg RequeuePatchRunParams) (int64, error)
 	ResetUserTfa(ctx context.Context, id string) (bool, error)
@@ -712,6 +734,8 @@ type Querier interface {
 	// Never replaces a VM that a user has chosen.
 	SetMatchedHostVM(ctx context.Context, arg SetMatchedHostVMParams) error
 	SetNewsletterSubscribed(ctx context.Context, id string) error
+	SetPRTGPauseEnded(ctx context.Context, arg SetPRTGPauseEndedParams) error
+	SetPRTGPauseError(ctx context.Context, arg SetPRTGPauseErrorParams) error
 	SetPatchRunExcludedPackages(ctx context.Context, arg SetPatchRunExcludedPackagesParams) error
 	SetPatchRunPolicySnapshot(ctx context.Context, arg SetPatchRunPolicySnapshotParams) error
 	SetPatchRunRebootRequired(ctx context.Context, arg SetPatchRunRebootRequiredParams) error
@@ -763,6 +787,7 @@ type Querier interface {
 	UpdateLastLogin(ctx context.Context, arg UpdateLastLoginParams) error
 	UpdateNotificationDestination(ctx context.Context, arg UpdateNotificationDestinationParams) (NotificationDestination, error)
 	UpdateNotificationRoute(ctx context.Context, arg UpdateNotificationRouteParams) (NotificationRoute, error)
+	UpdatePRTGServer(ctx context.Context, arg UpdatePRTGServerParams) (PrtgServer, error)
 	UpdatePackageExclusion(ctx context.Context, arg UpdatePackageExclusionParams) (PackageExclusion, error)
 	UpdatePassword(ctx context.Context, arg UpdatePasswordParams) error
 	UpdatePatchPolicy(ctx context.Context, arg UpdatePatchPolicyParams) error

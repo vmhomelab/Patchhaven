@@ -225,6 +225,30 @@ export const patchingAPI = {
 	deleteExclusion: (id) =>
 		api.delete(`/patching/exclusions/${encodeURIComponent(id)}`),
 
+	// Sensors in PRTG that are paused while a host is patched or restarted
+	getPrtgServers: () =>
+		api.get("/patching/prtg/servers").then((res) => res.data.servers),
+	createPrtgServer: (data) =>
+		api.post("/patching/prtg/servers", data).then((res) => res.data),
+	updatePrtgServer: (id, data) =>
+		api
+			.put(`/patching/prtg/servers/${encodeURIComponent(id)}`, data)
+			.then((res) => res.data),
+	deletePrtgServer: (id) =>
+		api.delete(`/patching/prtg/servers/${encodeURIComponent(id)}`),
+	getPrtgDevices: () =>
+		api.get("/patching/prtg/devices").then((res) => res.data),
+	getPrtgHosts: (refresh = false) =>
+		api
+			.get("/patching/prtg/hosts", { params: refresh ? { refresh } : {} })
+			.then((res) => res.data),
+	setPrtgHost: (hostId, data) =>
+		api
+			.put(`/patching/prtg/hosts/${encodeURIComponent(hostId)}`, data)
+			.then((res) => res.data),
+	getPrtgPauses: () =>
+		api.get("/patching/prtg/pauses").then((res) => res.data.pauses),
+
 	// Snapshots of VMs before patching
 	getHypervisors: () =>
 		api.get("/patching/hypervisors").then((res) => res.data.hypervisors),

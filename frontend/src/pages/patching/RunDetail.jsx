@@ -25,6 +25,7 @@ import {
 } from "../../components/PackageListDisplay";
 import { PatchRunStatusBadge } from "../../components/PatchRunStatusBadge";
 import RunItemsCard from "../../components/patching/RunItemsCard";
+import RunPrtgCard from "../../components/patching/RunPrtgCard";
 import RunScriptsCard from "../../components/patching/RunScriptsCard";
 import RunSnapshotCard from "../../components/patching/RunSnapshotCard";
 import ModalPortal from "../../components/ui/ModalPortal";
@@ -805,6 +806,8 @@ const RunDetail = () => {
 					)}
 
 					<RunSnapshotCard run={run} />
+
+					<RunPrtgCard run={run} />
 
 					<ServicesDownBanner hostId={run.host_id} patchRunId={run.id} />
 

@@ -70,7 +70,7 @@ Patchhaven uses a lightweight agent model:
 | **Package Tracking** | Package inventory, outdated package counts, and repository tracking per host |
 | **Compliance Scanning** | OpenSCAP CIS Benchmark scans and Docker Bench for Security (scheduled or on-demand) |
 | **Patching** | Updates on demand with dry-run and approval, or by [recurring schedule](#recurring-patch-schedules), with restarts if you allow them |
-| **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo with a [rollback](#vm-rollback), and a [service check](#service-check) afterwards |
+| **Safer Patching** | [Package exclusions](#package-exclusions), [scripts before and after patching](#patch-scripts), [VM snapshots](#vm-snapshots) on Proxmox VE, vSphere and Contabo with a [rollback](#vm-rollback), a [service check](#service-check) afterwards, and [paused sensors in PRTG](#prtg-pause) meanwhile |
 | **Docker** | Container discovery and status tracking, and [container updates](#updating-a-container) by hand or automatically |
 | **Disk Usage** | Usage of every volume, with an alert when [disk space](#disk-usage) runs low |
 | **OS Support** | Until when the [operating system](#os-support) of a host gets security updates, with an alert before they end |
@@ -398,6 +398,7 @@ In 1.4.x these lived inside Settings. In 2.0 they've moved to more natural homes
 - **Package exclusions**: `/patching?tab=exclusions`
 - **Scripts before and after patching**: `/patching?tab=scripts`
 - **Connections to Proxmox VE, vSphere and Contabo**, and the snapshots: `/patching?tab=snapshots`
+- **Connection to PRTG**, and the devices of each host: `/patching?tab=prtg`
 - **Automatic container updates**: `/docker` → **Automatic updates**
 - **Settings of a single agent**: the page of the host → **Integrations** tab → [Agent Settings](#agent-settings-tab)
 
@@ -1635,7 +1636,7 @@ Both halves of the feature are gated by a capability module. If the module is no
 | UI area | Required module |
 |---|---|
 | Patching dashboard, Runs & History, trigger a patch run, approve, stop, retry | `patching` |
-| Exclusions, Scripts and Snapshots tabs | `patching` |
+| Exclusions, Scripts, Snapshots and PRTG tabs | `patching` |
 | Schedules tab, Policies tab, policy assignments and host exclusions | `patching_policies` |
 
 Fleet-wide the Patching page is hidden from the sidebar when `patching` is not enabled. The Schedules and Policies tabs inside the page are shown with a tier badge when `patching` is enabled but `patching_policies` is not.
@@ -1653,7 +1654,7 @@ Patching uses two RBAC permissions on top of the module gate:
 | View policies | `can_view_hosts` | `GET /patching/policies` |
 | Create, edit, delete policies and policy assignments / exclusions | `can_manage_patching` | `POST/PUT/DELETE /patching/policies/*` |
 
-Schedules, package exclusions, scripts and snapshots have [their own table](#schedules-exclusions-scripts-snapshots).
+Schedules, package exclusions, scripts, snapshots and PRTG have [their own table](#schedules-exclusions-scripts-snapshots).
 
 If your role has `can_view_hosts` but not `can_manage_patching`, you will see the Patching page read-only. The action buttons (Patch all, Approve, Stop, Delete) either do not appear or return a 403.
 
@@ -2502,17 +2503,20 @@ Each function except the rollback and the service check has its own tab on the *
 | [Scripts before and after patching](#patch-scripts) | **Scripts** | `can_view_hosts` | `can_run_scripts` | `patching` |
 | [Snapshots before patching](#vm-snapshots) | **Snapshots** | `can_view_hosts` | See [Snapshots](#vm-snapshots) | `patching` |
 | [Rollback to a snapshot](#vm-rollback) | None, see the **Snapshots** tab of a host | `can_view_hosts` | `can_manage_hosts` and `can_manage_patching` | `patching` |
+| [Paused sensors in PRTG](#prtg-pause) | **PRTG** | `can_view_hosts` | See [PRTG](#prtg-pause) | `patching` |
 | [Service check](#service-check) | None, always on | `can_view_hosts` | `can_manage_hosts` to dismiss a service | None |
 
 A run that uses all of them goes through these steps:
 
 1. A schedule or a user starts the run.
 2. Patchhaven takes the snapshot of the VM. The run stays `queued` until the snapshot exists.
-3. The agent notes which services run, then runs the script before patching.
-4. The agent installs the updates, without the excluded packages.
-5. The agent runs the script after patching, then checks the services.
-6. If the schedule allows it and the host needs it, the host restarts. The agent checks the services again after the restart.
-7. Patchhaven deletes the snapshot when its time is up.
+3. Patchhaven pauses the sensors of the host in PRTG.
+4. The agent notes which services run, then runs the script before patching.
+5. The agent installs the updates, without the excluded packages.
+6. The agent runs the script after patching, then checks the services.
+7. If the schedule allows it and the host needs it, the host restarts. The agent checks the services again after the restart.
+8. Patchhaven resumes the sensors in PRTG.
+9. Patchhaven deletes the snapshot when its time is up.
 
 A service that your script before patching stops is reported as missing unless the script after patching starts it again.
 
@@ -2669,6 +2673,35 @@ If a host does not work any more after patching, open the **Snapshots** tab on i
 - With ZFS, Proxmox VE can only return to the newest snapshot. Delete the newer ones first.
 - Contabo deletes all snapshots that are newer than the one you return to. It does not report when a rollback is finished, so Patchhaven waits a minute before it starts the VPS.
 - Containers and disks that are not part of the snapshot, such as independent disks on vSphere, keep their state.
+
+---
+
+<a id="prtg-pause"></a>
+
+### Paused Sensors in PRTG
+
+Patchhaven can pause the sensors of a host in **PRTG Network Monitor** while it patches or restarts the host, so that planned work raises no alarms. Agents need no update for this.
+
+**1. Create an API key in PRTG** under **Setup → Account Settings → API Keys**, with **write access**. A key with less may not pause sensors. Its user needs write access to the devices as well.
+
+**2. Add the connection** under **Patching → PRTG** (needs `can_manage_settings`). The address must start with `https://`, and the Patchhaven server must be able to reach it. If PRTG has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Confirm the new one here after the certificate is renewed.
+
+**3. Check the devices of each host.** Patchhaven finds them by the IP address or host name entered for the device in PRTG. If several devices belong to a host, all of them are paused. A device that fits more than one host is left out. Choose the devices by hand where that does not work, or choose **Never pause** (needs `can_manage_hosts`).
+
+From then on this applies to every patch run, whether started by hand or by a schedule, and to every restart started from Patchhaven. Validations (dry runs), container updates and restarts from outside Patchhaven pause nothing.
+
+| Work | Sensors resume |
+|---|---|
+| Patch run without a restart | 2 to 4 minutes after its end, also when it failed or was stopped |
+| Patch run with a restart by the schedule | 2 to 4 minutes after the host is back |
+| Restart started by hand | 2 to 4 minutes after the host is back |
+| The host does not come back | 30 minutes after the restart, so that PRTG raises the alarm |
+
+- **Patchhaven pauses the device, not single sensors.** Sensors that you had paused one by one stay paused afterwards.
+- **A device that is already paused** is left as it is, and Patchhaven does not resume it.
+- **PRTG sets an end for every pause**, the **Longest pause** of the connection (4 hours by default). It resumes the sensors at that time by itself, even if Patchhaven is not running.
+- **If PRTG cannot be reached**, the host is patched all the same, and the page of the run says that its sensors were not paused. If the sensors cannot be resumed, Patchhaven tries again every minute.
+- What was paused and when is on the page of the patch run and under **Patching → PRTG**.
 
 ---
 

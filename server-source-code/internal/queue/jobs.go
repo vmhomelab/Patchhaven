@@ -13,6 +13,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/vmsnapshot"
 	"github.com/google/uuid"
@@ -61,6 +62,8 @@ const (
 	TypeVMSnapshots              = "vm-snapshots"
 	QueueVMSnapshots             = "vm-snapshots"
 	TypeVMRollback               = "vm-rollback"
+	TypePRTGPauses               = "prtg-pauses"
+	QueuePRTGPauses              = "prtg-pauses"
 	TypeUpdateThresholdMonitor   = "update-threshold-monitor"
 	QueueUpdateThresholdMonitor  = "update-threshold-monitor"
 	TypePatchRunCleanup          = "patch-run-cleanup"
@@ -713,11 +716,12 @@ type RunPatchHandler struct {
 	db          database.DBProvider
 	snapshots   *vmsnapshot.Service
 	emit        *notifications.Emitter
+	prtg        *prtgpause.Service
 }
 
 // NewRunPatchHandler creates a run_patch handler.
-func NewRunPatchHandler(registry *agentregistry.Registry, patchRuns *store.PatchRunsStore, poolCache *hostctx.PoolCache, queueClient taskEnqueuer, log *slog.Logger, db database.DBProvider, snapshots *vmsnapshot.Service, emit *notifications.Emitter) *RunPatchHandler {
-	return &RunPatchHandler{registry: registry, patchRuns: patchRuns, poolCache: poolCache, queueClient: queueClient, log: log, db: db, snapshots: snapshots, emit: emit}
+func NewRunPatchHandler(registry *agentregistry.Registry, patchRuns *store.PatchRunsStore, poolCache *hostctx.PoolCache, queueClient taskEnqueuer, log *slog.Logger, db database.DBProvider, snapshots *vmsnapshot.Service, emit *notifications.Emitter, prtg *prtgpause.Service) *RunPatchHandler {
+	return &RunPatchHandler{registry: registry, patchRuns: patchRuns, poolCache: poolCache, queueClient: queueClient, log: log, db: db, snapshots: snapshots, emit: emit, prtg: prtg}
 }
 
 const scheduledRunSkippedReason = "Skipped: another patch run was in progress on this host when the scheduled window arrived"
@@ -930,6 +934,11 @@ func (h *RunPatchHandler) ProcessTask(ctx context.Context, t *asynq.Task) error 
 	msg, err := json.Marshal(message)
 	if err != nil {
 		return err
+	}
+	if !p.DryRun {
+		if proceed, err := h.pauseMonitoring(ctx, p); err != nil || !proceed {
+			return err
+		}
 	}
 	if err := h.registry.SendMessage(p.ApiID, websocket.TextMessage, msg); err != nil {
 		h.log.Warn("run_patch: write failed", "api_id", p.ApiID, "error", err)

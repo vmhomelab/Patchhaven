@@ -31,7 +31,7 @@ func TestRunWaitsForItsSnapshot(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	runs := store.NewPatchRunsStore(f.d)
-	h := NewRunPatchHandler(nil, runs, nil, f.queue, log, f.d, vmsnapshot.New(enc, log), nil)
+	h := NewRunPatchHandler(nil, runs, nil, f.queue, log, f.d, vmsnapshot.New(enc, log), nil, nil)
 
 	// start lets a schedule create the run of a new host, and returns it.
 	start := func(mac string, required bool) (RunPatchPayload, func() *db.GetPatchRunByIDRow) {

@@ -22,6 +22,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/middleware"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/patchstream"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/rdpproxy"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/sshproxy"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
@@ -287,7 +288,9 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	// for the stop-run endpoint. Kept as optional dependencies so unrelated
 	// call-sites don't need to thread them.
 	patchingHandler.SetStreamDependencies(patchstream.NewHub(), registry)
-	hostCommandsHandler := handler.NewHostCommandsHandler(store.NewHostCommandsStore(dbProvider), hostsStore, dockerStore, permissionsStore, auditLogsStore, registry, log).WithNotifications(dbProvider, notifyEmit)
+	prtgPauses := prtgpause.New(enc, registry, log)
+	prtgHandler := handler.NewPRTGHandler(dbProvider, permissionsStore, auditLogsStore, enc, prtgPauses, log)
+	hostCommandsHandler := handler.NewHostCommandsHandler(store.NewHostCommandsStore(dbProvider), hostsStore, dockerStore, permissionsStore, auditLogsStore, registry, log).WithNotifications(dbProvider, notifyEmit).WithMonitoringPause(dbProvider, prtgPauses)
 	containerAutoUpdatesHandler := handler.NewContainerAutoUpdatesHandler(dbProvider, dockerStore, settingsStore, auditLogsStore, cfg, log)
 	patchSchedulesHandler := handler.NewPatchSchedulesHandler(dbProvider, settingsStore, permissionsStore, auditLogsStore, cfg, log)
 	vmSnapshotsHandler := handler.NewVMSnapshotsHandler(dbProvider, permissionsStore, auditLogsStore, enc, queueClient, log)
@@ -728,6 +731,15 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/host-vms/{hostId}", vmSnapshotsHandler.ResetHostVM)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/snapshots", vmSnapshotsHandler.ListSnapshots)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/snapshots/{id}", vmSnapshotsHandler.DeleteSnapshot)
+			// Devices in PRTG that are paused while a host is patched or restarted.
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/prtg/servers", prtgHandler.ListServers)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore), hostctx.RequireModule("patching")).Post("/patching/prtg/servers", prtgHandler.CreateServer)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore), hostctx.RequireModule("patching")).Put("/patching/prtg/servers/{id}", prtgHandler.UpdateServer)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/prtg/servers/{id}", prtgHandler.DeleteServer)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/prtg/devices", prtgHandler.ListDevices)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/prtg/hosts", prtgHandler.ListHosts)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), hostctx.RequireModule("patching")).Put("/patching/prtg/hosts/{hostId}", prtgHandler.SetHost)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), hostctx.RequireModule("patching")).Get("/patching/prtg/pauses", prtgHandler.ListPauses)
 			// The console of the VM a host runs in, over the same connections or a VNC server.
 			r.With(
 				middleware.RequirePermission("can_use_remote_access", permissionsStore),
