@@ -39,9 +39,14 @@ const (
 )
 
 const (
-	pauseTimeout = 20 * time.Second // patching waits this long at most
-	listTimeout  = 10 * time.Second
-	listMaxAge   = time.Minute
+	pauseTimeout = 30 * time.Second // patching waits this long at most
+	viewTimeout  = 2 * time.Second  // the page asks again until the list is there
+	maxRequests  = 4                // at once for each server
+
+	// How old the list of devices may be when it is used, and otherwise. After an
+	// error it is read again after a sixth of that.
+	viewMaxAge = 5 * time.Minute
+	idleMaxAge = time.Hour
 
 	// settle is how long services get to come back before sensors look at them again.
 	settle = 2 * time.Minute
@@ -71,6 +76,8 @@ const (
 // Client is what the service needs from PRTG.
 type Client interface {
 	Devices(ctx context.Context) ([]prtg.Device, error)
+	Device(ctx context.Context, id int64) (*prtg.Device, error)
+	HasDevices(ctx context.Context) (bool, error)
 	Pause(ctx context.Context, device int64, duration time.Duration, message string) error
 	Resume(ctx context.Context, device int64) error
 	Close()
@@ -78,12 +85,6 @@ type Client interface {
 
 type agents interface {
 	IsConnected(apiID string) bool
-}
-
-type listing struct {
-	at      time.Time
-	devices []prtg.Device
-	err     error
 }
 
 // Service pauses and resumes devices.
@@ -95,15 +96,12 @@ type Service struct {
 	agents agents
 	log    *slog.Logger
 	now    func() time.Time
-
-	mu       sync.Mutex
-	listings map[string]*listing
 }
 
 // New creates the service.
 func New(enc *util.Encryption, agents agents, log *slog.Logger) *Service {
 	return &Service{
-		enc: enc, agents: agents, log: log, now: time.Now, listings: map[string]*listing{},
+		enc: enc, agents: agents, log: log, now: time.Now,
 		Dial: func(cfg prtg.Config) (Client, error) { return prtg.New(cfg) },
 	}
 }
@@ -111,6 +109,9 @@ func New(enc *util.Encryption, agents agents, log *slog.Logger) *Service {
 // locks keeps a pause and the end of another from overtaking each other on the same device. It
 // is shared, because the API and the queue each have a service.
 var locks sync.Map
+
+// requests limits how many requests a server gets at once. Many of them would slow it down.
+var requests sync.Map
 
 func lock(name string) (unlock func()) {
 	m, _ := locks.LoadOrStore(name, &sync.Mutex{})
@@ -134,40 +135,101 @@ func (s *Service) connect(server db.PrtgServer) (Client, error) {
 	return s.Dial(prtg.Config{URL: server.Url, APIKey: key, Fingerprint: server.CertFingerprint})
 }
 
-// Check signs in to a server and lists its devices.
-func (s *Service) Check(ctx context.Context, server db.PrtgServer) ([]prtg.Device, error) {
+// Check signs in to a server and reports whether the API key sees any devices.
+func (s *Service) Check(ctx context.Context, server db.PrtgServer) (bool, error) {
 	c, err := s.connect(server)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer c.Close()
-	return c.Devices(ctx)
+	return c.HasDevices(ctx)
 }
 
-// devices lists the devices of a server. The hosts of a schedule all start at once, so the
-// answer is shared for a short time, also when the server is away.
-func (s *Service) devices(ctx context.Context, server db.PrtgServer, fresh bool) ([]prtg.Device, error) {
-	key := server.ID + server.UpdatedAt.Time.String()
-	defer lock("list/" + key)()
-	s.mu.Lock()
-	l := s.listings[key]
-	s.mu.Unlock()
-	if l != nil && !fresh && s.now().Sub(l.at) < listMaxAge {
-		return l.devices, l.err
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), listTimeout)
-	defer cancel()
-	l = &listing{at: s.now()}
-	l.devices, l.err = s.Check(ctx, server)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, old := range s.listings {
-		if s.now().Sub(old.at) > listMaxAge {
-			delete(s.listings, k)
+// listing is the list of all devices of a server. A large PRTG takes long to send it, so it is
+// read in the background, and the last one stays in use until the next is there.
+type listing struct {
+	devices []prtg.Device
+	known   bool // devices were read at least once
+	err     error
+	tried   time.Time     // when the last request began
+	done    chan struct{} // closed when the running request ends, nil when there is none
+}
+
+// listings are shared for the same reason as the locks.
+var (
+	listingsMu sync.Mutex
+	listings   = map[string]*listing{}
+)
+
+// ErrLoading means that PRTG has not sent the list of its devices yet.
+var ErrLoading = errors.New("PRTG is still sending the list of its devices")
+
+// refreshListing has the devices of a server read again if the last list is older than maxAge.
+func (s *Service) refreshListing(server db.PrtgServer, maxAge time.Duration) *listing {
+	key := server.ID + "/" + server.UpdatedAt.Time.String()
+	now := s.now()
+	listingsMu.Lock()
+	defer listingsMu.Unlock()
+	l := listings[key]
+	if l == nil {
+		for k := range listings { // of the connection as it was before a change
+			if strings.HasPrefix(k, server.ID+"/") {
+				delete(listings, k)
+			}
 		}
+		l = &listing{}
+		listings[key] = l
 	}
-	s.listings[key] = l
-	return l.devices, l.err
+	if l.err != nil {
+		maxAge /= 6
+	}
+	if l.done == nil && (l.tried.IsZero() || now.Sub(l.tried) >= maxAge) {
+		l.tried, l.done = now, make(chan struct{})
+		go s.readListing(server, l)
+	}
+	return l
+}
+
+func (s *Service) readListing(server db.PrtgServer, l *listing) {
+	begin := time.Now()
+	c, err := s.connect(server)
+	var devices []prtg.Device
+	if err == nil {
+		devices, err = c.Devices(context.Background()) // the client limits the time
+		c.Close()
+	}
+	if err != nil {
+		s.log.Warn("prtg: devices not listed", "server", server.Name, "duration", time.Since(begin), "error", err)
+	} else {
+		s.log.Info("prtg: devices listed", "server", server.Name, "duration", time.Since(begin), "devices", len(devices))
+	}
+	listingsMu.Lock()
+	defer listingsMu.Unlock()
+	if l.err = err; err == nil {
+		l.devices, l.known = devices, true
+	}
+	close(l.done)
+	l.done = nil
+}
+
+// devices lists the devices of a server. When there is no list yet, it waits for one until the
+// context ends. With an error, known tells whether the devices of an earlier list are returned.
+func (s *Service) devices(ctx context.Context, server db.PrtgServer, maxAge time.Duration) (devices []prtg.Device, known bool, err error) {
+	l := s.refreshListing(server, maxAge)
+	listingsMu.Lock()
+	defer listingsMu.Unlock()
+	if done := l.done; done != nil && (!l.known || maxAge == 0) {
+		listingsMu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+		listingsMu.Lock()
+	}
+	if l.done != nil {
+		return l.devices, l.known, ErrLoading
+	}
+	return l.devices, l.known, l.err
 }
 
 // HostDevice is a device that is paused for a host.
@@ -186,10 +248,12 @@ type Host struct {
 	Devices []HostDevice
 }
 
-// Problem says why a server could not be asked.
+// Problem says why the devices of a server are not known, or not up to date.
 type Problem struct {
 	Server db.PrtgServer
 	Err    error
+	// Outdated is set when the devices come from an earlier answer.
+	Outdated bool
 }
 
 // Hosts lists all hosts with their devices.
@@ -198,10 +262,16 @@ func (s *Service) Hosts(ctx context.Context, d *database.DB, fresh bool) ([]Host
 	if err != nil {
 		return nil, nil, err
 	}
-	return s.hosts(ctx, d, servers, fresh)
+	ctx, cancel := context.WithTimeout(ctx, viewTimeout)
+	defer cancel()
+	maxAge := viewMaxAge
+	if fresh {
+		maxAge = 0
+	}
+	return s.hosts(ctx, d, servers, maxAge)
 }
 
-func (s *Service) hosts(ctx context.Context, d *database.DB, servers []db.PrtgServer, fresh bool) ([]Host, []Problem, error) {
+func (s *Service) hosts(ctx context.Context, d *database.DB, servers []db.PrtgServer, maxAge time.Duration) ([]Host, []Problem, error) {
 	rows, err := d.Queries.ListPRTGHosts(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -223,9 +293,9 @@ func (s *Service) hosts(ctx context.Context, d *database.DB, servers []db.PrtgSe
 	}
 	var problems []Problem
 	for _, server := range servers {
-		devices, err := s.devices(ctx, server, fresh)
+		devices, known, err := s.devices(ctx, server, maxAge)
 		if err != nil {
-			problems = append(problems, Problem{server, err})
+			problems = append(problems, Problem{server, err, known})
 		}
 		byID := map[int64]prtg.Device{}
 		for _, device := range devices {
@@ -261,12 +331,14 @@ func (s *Service) AllDevices(ctx context.Context, d *database.DB) (map[string][]
 	if err != nil {
 		return nil, nil, err
 	}
+	ctx, cancel := context.WithTimeout(ctx, viewTimeout)
+	defer cancel()
 	all := map[string][]prtg.Device{}
 	var problems []Problem
 	for _, server := range servers {
-		devices, err := s.devices(ctx, server, false)
+		devices, known, err := s.devices(ctx, server, viewMaxAge)
 		if err != nil {
-			problems = append(problems, Problem{server, err})
+			problems = append(problems, Problem{server, err, known})
 		}
 		all[server.ID] = devices
 	}
@@ -309,46 +381,56 @@ func (s *Service) Pause(ctx context.Context, d *database.DB, w Work) bool {
 }
 
 func (s *Service) pause(ctx context.Context, d *database.DB, servers []db.PrtgServer, w Work) error {
-	hosts, problems, err := s.hosts(ctx, d, servers, false)
-	if err != nil {
+	host, problems, err := s.hostOf(ctx, d, servers, w.HostID)
+	if err != nil || host == nil || host.Excluded {
 		return err
-	}
-	var host *Host
-	for i := range hosts {
-		if hosts[i].ID == w.HostID {
-			host = &hosts[i]
-		}
-	}
-	if host == nil || host.Excluded {
-		return nil
 	}
 	var errs []error
 	for _, p := range problems {
+		if p.Outdated {
+			continue
+		}
 		s.log.Warn("prtg: server cannot be used", "server", p.Server.Name, "host_id", w.HostID, "error", p.Err)
 		errs = append(errs, s.insert(ctx, d, host, w, p.Server.ID, prtg.Device{}, StatusFailed, p.Err, time.Time{}))
 	}
 	for _, device := range host.Devices {
 		for _, server := range servers {
-			if server.ID != device.ServerID || failedServer(problems, server.ID) {
-				continue
+			if server.ID == device.ServerID {
+				errs = append(errs, s.pauseDevice(ctx, d, server, host, device.Device, w))
 			}
-			if device.Missing {
-				errs = append(errs, s.insert(ctx, d, host, w, server.ID, device.Device, StatusFailed, errors.New("PRTG does not have this device any more"), time.Time{}))
-				continue
-			}
-			errs = append(errs, s.pauseDevice(ctx, d, server, host, device.Device, w))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func failedServer(problems []Problem, id string) bool {
-	for _, p := range problems {
-		if p.Server.ID == id {
-			return true
+// hostOf finds the devices of one host. Those chosen by hand are known without asking PRTG.
+func (s *Service) hostOf(ctx context.Context, d *database.DB, servers []db.PrtgServer, id string) (*Host, []Problem, error) {
+	chosen, err := d.Queries.ListPRTGHostDevices(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var devices []HostDevice
+	for _, c := range chosen {
+		if c.HostID == id {
+			devices = append(devices, HostDevice{ServerID: c.ServerID, Device: prtg.Device{ID: c.DeviceID, Name: c.DeviceName}})
 		}
 	}
-	return false
+	if len(devices) > 0 {
+		servers = nil
+	}
+	hosts, problems, err := s.hosts(ctx, d, servers, viewMaxAge)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range hosts {
+		if hosts[i].ID == id {
+			if len(devices) > 0 {
+				hosts[i].Devices = devices
+			}
+			return &hosts[i], problems, nil
+		}
+	}
+	return nil, nil, nil
 }
 
 func nilIfEmpty(s string) *string {
@@ -387,6 +469,22 @@ func (s *Service) pauseDevice(ctx context.Context, d *database.DB, server db.Prt
 		if p.PausedUntil.Time.After(until) {
 			until = p.PausedUntil.Time
 		}
+	}
+	// The list of devices may be old, so look at the device itself.
+	var current *prtg.Device
+	err = s.call(ctx, server, func(c Client) (err error) {
+		current, err = c.Device(ctx, device.ID)
+		return err
+	})
+	if err == nil && current == nil {
+		err = errors.New("PRTG does not have this device any more")
+	}
+	if err != nil && len(active) == 0 {
+		s.log.Warn("prtg: device not paused", "server", server.Name, "device", device.Name, "host_id", host.ID, "error", err)
+		return s.insert(ctx, d, host, w, server.ID, device, StatusFailed, err, time.Time{})
+	}
+	if current != nil {
+		device = *current
 	}
 	if device.Paused && len(active) == 0 {
 		// Otherwise it is only the pause that Patchhaven has just ended.
@@ -443,8 +541,15 @@ func (s *Service) pauseDevice(ctx context.Context, d *database.DB, server db.Prt
 }
 
 func (s *Service) call(ctx context.Context, server db.PrtgServer, do func(Client) error) error {
+	all, _ := requests.LoadOrStore(server.ID, make(chan struct{}, maxRequests))
+	slots := all.(chan struct{})
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	case <-ctx.Done():
+	}
 	if ctx.Err() != nil {
-		return errors.New("PRTG took too long to answer")
+		return prtg.ErrTimeout
 	}
 	c, err := s.connect(server)
 	if err != nil {
@@ -454,8 +559,22 @@ func (s *Service) call(ctx context.Context, server db.PrtgServer, do func(Client
 	return do(c)
 }
 
-// Tend resumes the devices of hosts whose work is over.
+// InUse reports whether there is a server to pause devices on.
+func (s *Service) InUse(ctx context.Context, d *database.DB) bool {
+	servers, err := d.Queries.ListPRTGServers(ctx)
+	return err == nil && len(servers) > 0
+}
+
+// Tend resumes the devices of hosts whose work is over. It also keeps a list of the devices of
+// each server at hand, so that patching does not have to wait for it.
 func (s *Service) Tend(ctx context.Context, d *database.DB) error {
+	servers, err := d.Queries.ListPRTGServers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, server := range servers {
+		s.refreshListing(server, idleMaxAge)
+	}
 	rows, err := d.Queries.ListActivePRTGPauseIDs(ctx)
 	if err != nil {
 		return err

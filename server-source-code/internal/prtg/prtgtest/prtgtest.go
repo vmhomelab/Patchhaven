@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"sync"
 	"testing"
@@ -34,6 +35,8 @@ type Server struct {
 	ReadOnly bool
 	// Down answers every request with an error.
 	Down bool
+	// SlowList, when set, holds back the list of all devices until it is closed.
+	SlowList chan struct{}
 	// Calls lists what was paused and resumed, such as "pause 2001".
 	Calls []string
 }
@@ -65,9 +68,19 @@ func fail(w http.ResponseWriter, message string) {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	s.Mu.Lock()
+	slow := s.SlowList
+	s.Mu.Unlock()
+	if slow != nil && r.URL.Path == "/api/table.json" && q.Get("count") != "1" {
+		select {
+		case <-slow:
+		case <-r.Context().Done():
+			return
+		}
+	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	q := r.URL.Query()
 	switch {
 	case s.Down:
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -76,7 +89,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	case r.URL.Path == "/api/table.json":
-		s.table(w)
+		s.table(w, q)
 		return
 	}
 	id, _ := strconv.ParseInt(q.Get("id"), 10, 64)
@@ -98,9 +111,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) table(w http.ResponseWriter) {
+func (s *Server) table(w http.ResponseWriter, q url.Values) {
+	count, _ := strconv.Atoi(q.Get("count"))
 	list := []map[string]any{}
 	for id, d := range s.Devices {
+		if len(list) == count || q.Has("filter_objid") && q.Get("filter_objid") != strconv.FormatInt(id, 10) {
+			continue
+		}
 		status, raw := "Up", 3
 		if d.Minutes < 0 {
 			status, raw = "Paused  (paused)", 7
@@ -110,5 +127,5 @@ func (s *Server) table(w http.ResponseWriter) {
 		list = append(list, map[string]any{"objid": id, "device": d.Name, "host": d.Host, "group": "Servers", "status": status, "status_raw": raw})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"prtg-version": "24.4.102.1351", "treesize": len(list), "devices": list})
+	_ = json.NewEncoder(w).Encode(map[string]any{"prtg-version": "24.4.102.1351", "treesize": len(s.Devices), "devices": list})
 }

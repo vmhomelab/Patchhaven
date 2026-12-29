@@ -8,13 +8,15 @@ import { useToast } from "../../contexts/ToastContext";
 import { formatError } from "../../utils/api";
 import { patchingAPI } from "../../utils/patchingApi";
 import PrtgHostModal from "./PrtgHostModal";
+import { DevicesLoading, pollWhileLoading } from "./PrtgLoading";
 import PrtgServerModal from "./PrtgServerModal";
 import { describePause, PauseMessage } from "./RunPrtgCard";
 import { Muted, Problem, Section, Table } from "./TabParts";
 
-const HostDevices = ({ host }) => {
+const HostDevices = ({ host, complete }) => {
 	if (host.mode === "never") return <Muted>Never paused</Muted>;
-	if (host.devices.length === 0) return <Muted>Not found</Muted>;
+	if (host.devices.length === 0)
+		return <Muted>{complete ? "Not found" : "Not known yet"}</Muted>;
 	return (
 		<>
 			{host.devices.map((d) => (
@@ -58,6 +60,7 @@ const PrtgTab = () => {
 		queryKey: ["patching-prtg-hosts"],
 		queryFn: () => patchingAPI.getPrtgHosts(),
 		enabled: connected,
+		refetchInterval: pollWhileLoading,
 	});
 	const { data: pauses = [] } = useQuery({
 		queryKey: ["patching-prtg-pauses"],
@@ -78,6 +81,7 @@ const PrtgTab = () => {
 			queryClient.setQueryData(["patching-prtg-hosts"], data),
 		onError,
 	});
+	const searching = search.isPending || Boolean(found?.loading);
 	const remove = useMutation({
 		mutationFn: (server) => patchingAPI.deletePrtgServer(server.id),
 		onSuccess: () => toast.success("Connection deleted"),
@@ -215,11 +219,11 @@ const PrtgTab = () => {
 						<button
 							type="button"
 							onClick={() => search.mutate()}
-							disabled={search.isPending}
+							disabled={searching}
 							className="btn-outline flex items-center gap-2 text-sm"
 						>
 							<RefreshCw
-								className={`h-4 w-4 ${search.isPending ? "animate-spin" : ""}`}
+								className={`h-4 w-4 ${searching ? "animate-spin" : ""}`}
 							/>
 							Search again
 						</button>
@@ -229,6 +233,7 @@ const PrtgTab = () => {
 						Patchhaven finds the devices by the IP address or host name entered
 						in PRTG. Choose them yourself where that does not work.
 					</Muted>
+					{searching && <DevicesLoading />}
 					{hostsLoading ? (
 						<Muted>Loading...</Muted>
 					) : (
@@ -237,7 +242,10 @@ const PrtgTab = () => {
 								<tr key={host.host_id}>
 									<td className="py-2 pr-4">{host.host_name}</td>
 									<td className="py-2 pr-4">
-										<HostDevices host={host} />
+										<HostDevices
+											host={host}
+											complete={!found.loading && !found.problems?.length}
+										/>
 									</td>
 									<td className="py-2 text-right">
 										{canManageHosts() && (

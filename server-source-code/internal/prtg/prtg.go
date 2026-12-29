@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,9 +19,11 @@ import (
 )
 
 const (
-	requestTimeout = 10 * time.Second
-	maxResponse    = 32 << 20
-	maxDevices     = 50000 // the most PRTG returns at once
+	requestTimeout = 20 * time.Second
+	// A large PRTG needs a while to put the list of all devices together.
+	listTimeout = 2 * time.Minute
+	maxResponse = 32 << 20
+	maxDevices  = 50000 // the most PRTG returns at once
 )
 
 // Object states in which a device is paused by hand, for good or for a while.
@@ -28,6 +31,9 @@ const (
 	statusPausedByUser = 7
 	statusPausedUntil  = 12
 )
+
+// ErrTimeout means that PRTG did not answer in time.
+var ErrTimeout = errors.New("PRTG took too long to answer")
 
 // RefusedError means that PRTG answered and did not do what it was asked.
 type RefusedError struct{ message string }
@@ -69,14 +75,25 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		base: strings.TrimSuffix(cfg.URL, "/"),
 		key:  cfg.APIKey,
-		http: hypervisor.NewHTTPClient(requestTimeout, cfg.Fingerprint, u.Hostname()),
+		http: hypervisor.NewHTTPClient(listTimeout, cfg.Fingerprint, u.Hostname()),
 	}, nil
 }
 
 // Close closes idle connections.
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 
-func (c *Client) get(ctx context.Context, path string, query url.Values) ([]byte, error) {
+func (c *Client) get(ctx context.Context, timeout time.Duration, path string, query url.Values) ([]byte, error) {
+	limited, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	body, err := c.do(limited, path, query)
+	var late net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &late) && late.Timeout() {
+		return nil, ErrTimeout
+	}
+	return body, err
+}
+
+func (c *Client) do(ctx context.Context, path string, query url.Values) ([]byte, error) {
 	query.Set("apitoken", c.key)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path+"?"+query.Encode(), nil)
 	if err != nil {
@@ -132,11 +149,35 @@ func redirectError(location string) error {
 	return nil
 }
 
-// Devices lists all devices the API key may see.
+// Devices lists all devices the API key may see. That can take minutes.
 func (c *Client) Devices(ctx context.Context) ([]Device, error) {
-	body, err := c.get(ctx, "/api/table.json", url.Values{
-		"content": {"devices"}, "columns": {"objid,device,host,group,status"}, "count": {strconv.Itoa(maxDevices)},
-	})
+	return c.table(ctx, listTimeout, url.Values{"count": {strconv.Itoa(maxDevices)}})
+}
+
+// HasDevices reports whether the API key may see any device.
+func (c *Client) HasDevices(ctx context.Context) (bool, error) {
+	devices, err := c.table(ctx, requestTimeout, url.Values{"count": {"1"}})
+	return len(devices) > 0, err
+}
+
+// Device looks at one device. It returns nil when PRTG does not have it.
+func (c *Client) Device(ctx context.Context, id int64) (*Device, error) {
+	devices, err := c.table(ctx, requestTimeout, url.Values{"count": {"1"}, "filter_objid": {strconv.FormatInt(id, 10)}})
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range devices {
+		if d.ID == id {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
+func (c *Client) table(ctx context.Context, timeout time.Duration, query url.Values) ([]Device, error) {
+	query.Set("content", "devices")
+	query.Set("columns", "objid,device,host,group,status")
+	body, err := c.get(ctx, timeout, "/api/table.json", query)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +210,7 @@ func (c *Client) Devices(ctx context.Context) ([]Device, error) {
 
 // Pause pauses a device with all its sensors. PRTG resumes it by itself after the duration.
 func (c *Client) Pause(ctx context.Context, device int64, duration time.Duration, message string) error {
-	_, err := c.get(ctx, "/api/pauseobjectfor.htm", url.Values{
+	_, err := c.get(ctx, requestTimeout, "/api/pauseobjectfor.htm", url.Values{
 		"id": {strconv.FormatInt(device, 10)}, "duration": {strconv.Itoa(int(duration.Minutes()))}, "pausemsg": {message},
 	})
 	return err
@@ -177,6 +218,6 @@ func (c *Client) Pause(ctx context.Context, device int64, duration time.Duration
 
 // Resume ends the pause of a device. Sensors that were paused one by one stay paused.
 func (c *Client) Resume(ctx context.Context, device int64) error {
-	_, err := c.get(ctx, "/api/pause.htm", url.Values{"id": {strconv.FormatInt(device, 10)}, "action": {"1"}})
+	_, err := c.get(ctx, requestTimeout, "/api/pause.htm", url.Values{"id": {strconv.FormatInt(device, 10)}, "action": {"1"}})
 	return err
 }

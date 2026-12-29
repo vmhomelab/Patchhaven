@@ -149,6 +149,28 @@ describe("PrtgTab", () => {
 		);
 	});
 
+	it("says that the devices are still loading", async () => {
+		patchingAPI.getPrtgHosts.mockResolvedValue({
+			hosts: [{ host_id: "h2", host_name: "db-01", mode: "auto", devices: [] }],
+			problems: [],
+			loading: true,
+		});
+		patchingAPI.getPrtgDevices.mockResolvedValue({
+			devices: [],
+			problems: [],
+			loading: true,
+		});
+		renderTab();
+		expect(await screen.findByText("Not known yet")).toBeInTheDocument();
+		click("Choose the devices of db-01");
+		click("Choose devices");
+		await waitFor(() =>
+			expect(screen.getAllByText(/Loading the devices from PRTG/)).toHaveLength(
+				2,
+			),
+		);
+	});
+
 	it("only shows what is there without permissions", async () => {
 		auth.allowed = false;
 		renderTab();

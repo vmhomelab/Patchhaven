@@ -5,6 +5,7 @@ import { useToast } from "../../contexts/ToastContext";
 import { formatError } from "../../utils/api";
 import { patchingAPI } from "../../utils/patchingApi";
 import ModalPortal from "../ui/ModalPortal";
+import { DevicesLoading, pollWhileLoading } from "./PrtgLoading";
 import { Check } from "./ScheduleTimeFields";
 import { Muted, Problem } from "./TabParts";
 
@@ -29,6 +30,7 @@ const PrtgHostModal = ({ host, onClose }) => {
 		queryFn: patchingAPI.getPrtgDevices,
 		enabled: mode === "devices",
 		staleTime: 60 * 1000,
+		refetchInterval: pollWhileLoading,
 	});
 
 	const wanted = search.trim().toLowerCase();
@@ -132,7 +134,7 @@ const PrtgHostModal = ({ host, onClose }) => {
 										/>
 									))}
 								</div>
-								{isLoading && <Muted>Loading...</Muted>}
+								{(isLoading || data?.loading) && <DevicesLoading />}
 								{others.length > MAX_SHOWN && (
 									<Muted>
 										{others.length - MAX_SHOWN} more. Search to find them.

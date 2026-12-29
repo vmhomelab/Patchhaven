@@ -123,6 +123,9 @@ export async function pollDryRunUntilDone(runId, { signal, onStatus } = {}) {
 	}
 }
 
+// Longer than the server waits for PRTG.
+const PRTG_TIMEOUT_MS = 30 * 1000;
+
 export const patchingAPI = {
 	getDashboard: () => api.get("/patching/dashboard").then((res) => res.data),
 	getRuns: (params = {}) =>
@@ -235,10 +238,14 @@ export const patchingAPI = {
 	getPrtgServers: () =>
 		api.get("/patching/prtg/servers").then((res) => res.data.servers),
 	createPrtgServer: (data) =>
-		api.post("/patching/prtg/servers", data).then((res) => res.data),
+		api
+			.post("/patching/prtg/servers", data, { timeout: PRTG_TIMEOUT_MS })
+			.then((res) => res.data),
 	updatePrtgServer: (id, data) =>
 		api
-			.put(`/patching/prtg/servers/${encodeURIComponent(id)}`, data)
+			.put(`/patching/prtg/servers/${encodeURIComponent(id)}`, data, {
+				timeout: PRTG_TIMEOUT_MS,
+			})
 			.then((res) => res.data),
 	deletePrtgServer: (id) =>
 		api.delete(`/patching/prtg/servers/${encodeURIComponent(id)}`),

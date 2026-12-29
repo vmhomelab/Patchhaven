@@ -207,7 +207,7 @@ func (h *PRTGHandler) check(w http.ResponseWriter, r *http.Request, req prtgServ
 		h.fail(w, "encrypt API key", err)
 		return "", false
 	}
-	devices, err := h.prtg.Check(r.Context(), db.PrtgServer{Url: req.URL, ApiKey: key, CertFingerprint: req.CertFingerprint})
+	visible, err := h.prtg.Check(r.Context(), db.PrtgServer{Url: req.URL, ApiKey: key, CertFingerprint: req.CertFingerprint})
 	var cert *hypervisor.CertificateError
 	switch {
 	case errors.As(err, &cert):
@@ -219,19 +219,28 @@ func (h *PRTGHandler) check(w http.ResponseWriter, r *http.Request, req prtgServ
 	case err != nil:
 		Error(w, http.StatusBadGateway, "The connection does not work: "+err.Error())
 		return "", false
-	case len(devices) == 0:
+	case !visible:
 		Error(w, http.StatusBadGateway, "The connection works, but the API key does not see any devices. Check its access rights in PRTG")
 		return "", false
 	}
 	return key, true
 }
 
-func prtgProblems(problems []prtgpause.Problem) []string {
-	out := make([]string, len(problems))
-	for i, p := range problems {
-		out[i] = p.Server.Name + ": " + p.Err.Error()
+// prtgProblems describes what went wrong. loading is set while a server still sends its devices.
+func prtgProblems(problems []prtgpause.Problem) (out []string, loading bool) {
+	out = []string{}
+	for _, p := range problems {
+		if errors.Is(p.Err, prtgpause.ErrLoading) {
+			loading = true
+			continue
+		}
+		message := p.Server.Name + ": " + p.Err.Error()
+		if p.Outdated {
+			message += ". The devices shown are from an earlier answer"
+		}
+		out = append(out, message)
 	}
-	return out
+	return out, loading
 }
 
 // ListDevices handles GET /patching/prtg/devices.
@@ -247,7 +256,8 @@ func (h *PRTGHandler) ListDevices(w http.ResponseWriter, r *http.Request) {
 			out = append(out, map[string]any{"server_id": serverID, "id": d.ID, "name": d.Name, "address": d.Address, "group": d.Group})
 		}
 	}
-	JSON(w, http.StatusOK, map[string]any{"devices": out, "problems": prtgProblems(problems)})
+	messages, loading := prtgProblems(problems)
+	JSON(w, http.StatusOK, map[string]any{"devices": out, "problems": messages, "loading": loading})
 }
 
 // ListHosts handles GET /patching/prtg/hosts. With refresh=true it asks PRTG again.
@@ -271,7 +281,8 @@ func (h *PRTGHandler) ListHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		out[i] = map[string]any{"host_id": host.ID, "host_name": host.FriendlyName, "mode": mode, "devices": devices}
 	}
-	JSON(w, http.StatusOK, map[string]any{"hosts": out, "problems": prtgProblems(problems)})
+	messages, loading := prtgProblems(problems)
+	JSON(w, http.StatusOK, map[string]any{"hosts": out, "problems": messages, "loading": loading})
 }
 
 // SetHost handles PUT /patching/prtg/hosts/{hostId}.
@@ -310,8 +321,8 @@ func (h *PRTGHandler) SetHost(w http.ResponseWriter, r *http.Request) {
 			}
 			if name == "" {
 				message := "A chosen device was not found in PRTG"
-				if len(problems) > 0 {
-					message += ". " + strings.Join(prtgProblems(problems), "; ")
+				for _, p := range problems {
+					message += ". " + p.Server.Name + ": " + p.Err.Error()
 				}
 				Error(w, http.StatusBadGateway, message)
 				return

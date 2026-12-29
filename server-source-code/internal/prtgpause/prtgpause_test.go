@@ -2,11 +2,13 @@ package prtgpause
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -238,7 +240,6 @@ func TestNewPauseRightAfterTheLastOne(t *testing.T) {
 	f.tend(3 * time.Minute)
 	f.wantPaused("after the run")
 	// PRTG still shows the device as paused for a moment.
-	clear(f.s.listings)
 	f.srv.Devices[2001].Minutes = 200
 	f.restart(web, 0)
 	f.wantPaused("for the restart", 2001, 2002)
@@ -310,6 +311,60 @@ func TestPRTGThatIsAwayStopsNothing(t *testing.T) {
 	f.wantPaused("once PRTG is back")
 	if list := f.pauses(run); list[0].Status != StatusResumed || list[0].ErrorMessage != nil {
 		t.Errorf("pauses = %+v", list)
+	}
+}
+
+func (f *fixture) slowList() (finish func()) {
+	slow := make(chan struct{})
+	f.srv.Mu.Lock()
+	defer f.srv.Mu.Unlock()
+	f.srv.SlowList = slow
+	return sync.OnceFunc(func() { close(slow) })
+}
+
+func TestSlowListIsReadInTheBackground(t *testing.T) {
+	f := newFixture(t)
+	web := f.host("web", "10.0.0.5")
+	finish := f.slowList()
+	defer finish()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	devices, problems, err := f.s.AllDevices(ctx, f.d)
+	if err != nil || len(devices["prtg"]) != 0 || len(problems) != 1 || !errors.Is(problems[0].Err, ErrLoading) {
+		t.Fatalf("while loading: %v, %v, %v", devices, problems, err)
+	}
+	finish()
+	if devices, problems, err = f.s.AllDevices(context.Background(), f.d); err != nil || len(devices["prtg"]) != 3 || len(problems) != 0 {
+		t.Fatalf("afterwards: %v, %v, %v", devices, problems, err)
+	}
+
+	// A list that is out of date still tells which devices to pause.
+	defer f.slowList()()
+	f.now = f.now.Add(2 * time.Hour)
+	f.pause(Work{HostID: web, RunID: f.run(web)})
+	f.wantPaused("with the old list", 2001, 2002)
+}
+
+func TestDevicesChosenByHandDoNotNeedTheList(t *testing.T) {
+	f := newFixture(t)
+	defer f.slowList()()
+	a := f.host("a", "10.0.0.7")
+	for _, id := range []int64{2003, 2999} {
+		if err := f.d.Queries.AddPRTGHostDevice(context.Background(), db.AddPRTGHostDeviceParams{HostID: a, ServerID: "prtg", DeviceID: id, DeviceName: "db"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := f.run(a)
+	f.pause(Work{HostID: a, RunID: run})
+	f.wantPaused("while the list is missing", 2003)
+	failed := 0
+	for _, p := range f.pauses(run) {
+		if p.Status == StatusFailed && p.DeviceID == 2999 && strings.Contains(*p.ErrorMessage, "any more") {
+			failed++
+		}
+	}
+	if failed != 1 {
+		t.Errorf("the deleted device is not reported: %+v", f.pauses(run))
 	}
 }
 

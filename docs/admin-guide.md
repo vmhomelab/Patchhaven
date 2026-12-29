@@ -2798,7 +2798,7 @@ Patchhaven can pause the sensors of a host in **PRTG Network Monitor** while it 
 
 **2. Add the connection** under **Patching → PRTG** (needs `can_manage_settings`). The address must start with `https://`, and the Patchhaven server must be able to reach it. If PRTG has a self-signed certificate, Patchhaven shows its fingerprint; compare it and confirm it. Confirm the new one here after the certificate is renewed.
 
-**3. Check the devices of each host.** Patchhaven finds them by the IP address or host name entered for the device in PRTG. If several devices belong to a host, all of them are paused. A device that fits more than one host is left out. Choose the devices by hand where that does not work, or choose **Never pause** (needs `can_manage_hosts`).
+**3. Check the devices of each host.** Patchhaven finds them by the IP address or host name entered for the device in PRTG. If several devices belong to a host, all of them are paused. A device that fits more than one host is left out. Choose the devices by hand where that does not work, or choose **Never pause** (needs `can_manage_hosts`). There is no limit on the number of devices; the dialog shows the first 100, and the search finds the others. A large PRTG can take up to 2 minutes to list its devices. Patchhaven loads the list in the background and refreshes it every hour. After you add a device in PRTG, click **Search again**.
 
 From then on this applies to every patch run, whether started by hand or by a schedule, and to every restart started from Patchhaven. Validations (dry runs), container updates that do not belong to a patch run, and restarts from outside Patchhaven pause nothing.
 

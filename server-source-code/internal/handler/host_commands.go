@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -321,13 +322,26 @@ func (h *HostCommandsHandler) start(r *http.Request, host *models.Host, c store.
 	}
 	h.recordAudit(r, "host_command_"+c.Kind, c, id, host)
 	if c.Kind == store.HostCommandReboot && h.prtg != nil {
-		h.prtg.Pause(r.Context(), h.db.DB(r.Context()), prtgpause.Work{HostID: host.ID, CommandID: id, RestartAt: time.Now().Add(time.Duration(c.DelaySeconds) * time.Second)})
+		// The restart waits for PRTG, but the user does not.
+		ctx := context.WithoutCancel(r.Context())
+		if d := h.db.DB(ctx); h.prtg.InUse(ctx, d) {
+			go func() {
+				h.prtg.Pause(ctx, d, prtgpause.Work{HostID: host.ID, CommandID: id, RestartAt: time.Now().Add(time.Duration(c.DelaySeconds) * time.Second)})
+				h.send(ctx, host, id)
+			}()
+			return id, ""
+		}
 	}
+	return h.send(r.Context(), host, id)
+}
+
+// send tells the host's agent about a command.
+func (h *HostCommandsHandler) send(ctx context.Context, host *models.Host, id string) (sent, reason string) {
 	// Only the ID travels over the WebSocket. The agent fetches the command itself, which
 	// also stops a message delivered twice from running it twice.
 	if err := h.agents.SendJSON(host.ApiID, map[string]string{"type": "run_command", "command_id": id}); err != nil {
 		h.log.Warn("host commands: agent not reached", "host_id", host.ID, "command_id", id, "error", err)
-		if err := h.commands.FailPending(r.Context(), id, "The agent could not be reached"); err != nil {
+		if err := h.commands.FailPending(ctx, id, "The agent could not be reached"); err != nil {
 			h.log.Error("host commands: mark undelivered", "command_id", id, "error", err)
 		}
 		return "", "The agent could not be reached"
