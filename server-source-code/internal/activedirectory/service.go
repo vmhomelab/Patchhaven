@@ -43,7 +43,7 @@ func (s *Service) Refresh(ctx context.Context, d *database.DB) error {
 	if err != nil {
 		return err
 	}
-	computers, err := s.read(ctx, conn)
+	domain, err := s.read(ctx, conn)
 	if err != nil {
 		message := err.Error()
 		// The request may have run out of time.
@@ -51,10 +51,10 @@ func (s *Service) Refresh(ctx context.Context, d *database.DB) error {
 		defer cancel()
 		return errors.Join(err, d.Queries.SetADReadFailed(saveCtx, db.SetADReadFailedParams{LastError: &message, UpdatedAt: conn.UpdatedAt}))
 	}
-	return Store(ctx, d, conn.UpdatedAt, computers)
+	return Store(ctx, d, conn.UpdatedAt, domain)
 }
 
-func (s *Service) read(ctx context.Context, conn db.AdConnection) ([]Computer, error) {
+func (s *Service) read(ctx context.Context, conn db.AdConnection) (*Domain, error) {
 	if s.enc == nil {
 		return nil, errPassword
 	}
@@ -67,9 +67,9 @@ func (s *Service) read(ctx context.Context, conn db.AdConnection) ([]Computer, e
 	})
 }
 
-// Store replaces the copy of the computers, unless the connection was changed or deleted since
-// they were read.
-func Store(ctx context.Context, d *database.DB, connection pgtype.Timestamp, computers []Computer) error {
+// Store replaces the copy of the domain, unless the connection was changed or deleted since it
+// was read, and updates the host groups.
+func Store(ctx context.Context, d *database.DB, connection pgtype.Timestamp, domain *Domain) error {
 	tx, err := d.Begin(ctx)
 	if err != nil {
 		return err
@@ -86,17 +86,28 @@ func Store(ctx context.Context, d *database.DB, connection pgtype.Timestamp, com
 	if err := q.DeleteADComputers(ctx); err != nil {
 		return err
 	}
-	columns := []string{"id", "name", "dns_name", "ou", "description", "managed_by", "os", "os_version", "enabled", "last_logon_at", "created_at"}
-	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"ad_computers"}, columns, pgx.CopyFromSlice(len(computers), func(i int) ([]any, error) {
-		c := computers[i]
-		return []any{c.ID, c.Name, c.DNSName, c.OU, c.Description, c.ManagedBy, c.OS, c.OSVersion, c.Enabled, timestamp(c.LastLogonAt), timestamp(c.CreatedAt)}, nil
+	columns := []string{"id", "name", "dns_name", "ou", "description", "managed_by", "os", "os_version", "enabled", "last_logon_at", "created_at", "ou_id"}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"ad_computers"}, columns, pgx.CopyFromSlice(len(domain.Computers), func(i int) ([]any, error) {
+		c := domain.Computers[i]
+		return []any{c.ID, c.Name, c.DNSName, c.OU, c.Description, c.ManagedBy, c.OS, c.OSVersion, c.Enabled, timestamp(c.LastLogonAt), timestamp(c.CreatedAt), pgtype.Text{String: c.UnitID, Valid: c.UnitID != ""}}, nil
+	})); err != nil {
+		return err
+	}
+	if err := q.DeleteADOUs(ctx); err != nil {
+		return err
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"ad_ous"}, []string{"id", "path"}, pgx.CopyFromSlice(len(domain.Units), func(i int) ([]any, error) {
+		return []any{domain.Units[i].ID, domain.Units[i].Path}, nil
 	})); err != nil {
 		return err
 	}
 	if err := q.SetADReadSucceeded(ctx); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	return UpdateGroups(ctx, d)
 }
 
 func timestamp(t time.Time) pgtype.Timestamp {

@@ -31,10 +31,11 @@ func TestRead(t *testing.T) {
 		}),
 		adtest.Computer("old", map[string]string{"userAccountControl": "4098", "lastLogonTimestamp": "0", "managedBy": "CN=Gone,CN=Users," + adtest.Domain}),
 	)
-	got, err := Read(context.Background(), serverOf(s))
-	if err != nil || len(got) != 2 {
-		t.Fatalf("Read = %+v, %v", got, err)
+	domain, err := Read(context.Background(), serverOf(s))
+	if err != nil || len(domain.Computers) != 2 {
+		t.Fatalf("Read = %+v, %v", domain, err)
 	}
+	got := domain.Computers
 	want := Computer{
 		ID: "04030201-0605-0807-090a-0b0c0d0e0f10", Name: "WEB01", DNSName: "web01.ad.lab.test", OU: "Servers", Description: "Webserver für alle",
 		ManagedBy: "Anna Beispiel", OS: "Windows Server 2022 Standard", OSVersion: "10.0 (20348)", Enabled: true,
@@ -57,8 +58,8 @@ func TestReadAllPages(t *testing.T) {
 		s.Entries = append(s.Entries, adtest.Computer(fmt.Sprintf("host%d", i), nil))
 	}
 	got, err := Read(context.Background(), serverOf(s))
-	if err != nil || len(got) != pageSize+20 || s.Requests != 2 {
-		t.Fatalf("read %d computers in %d requests, %v", len(got), s.Requests, err)
+	if err != nil || len(got.Computers) != pageSize+20 || s.Requests != 2 {
+		t.Fatalf("read %d computers in %d requests, %v", len(got.Computers), s.Requests, err)
 	}
 }
 
@@ -230,7 +231,7 @@ func TestRefresh(t *testing.T) {
 	// What was read with an older connection is dropped.
 	time.Sleep(5 * time.Millisecond)
 	save()
-	if err := Store(ctx, d, old.UpdatedAt, []Computer{{ID: "x", Name: "X"}}); err != nil || names() != "WEB02" {
+	if err := Store(ctx, d, old.UpdatedAt, &Domain{Computers: []Computer{{ID: "x", Name: "X"}}}); err != nil || names() != "WEB02" {
 		t.Fatalf("computers = %q, %v", names(), err)
 	}
 }

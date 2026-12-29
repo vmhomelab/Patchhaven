@@ -13,6 +13,8 @@ import (
 type Querier interface {
 	AbortPendingPatchRunItems(ctx context.Context, arg AbortPendingPatchRunItemsParams) error
 	ActivateScheduledPatchRun(ctx context.Context, id string) (int64, error)
+	// Puts a host into a group and remembers whether it was there before.
+	AddADGroupHost(ctx context.Context, arg AddADGroupHostParams) error
 	AddPRTGHostDevice(ctx context.Context, arg AddPRTGHostDeviceParams) error
 	AppendHostCommandOutput(ctx context.Context, arg AppendHostCommandOutputParams) (int64, error)
 	AppendPatchRunScriptOutput(ctx context.Context, arg AppendPatchRunScriptOutputParams) (int64, error)
@@ -214,6 +216,7 @@ type Querier interface {
 	DeleteADConnection(ctx context.Context) (int64, error)
 	DeleteADHostLink(ctx context.Context, hostID string) error
 	DeleteADHostLinks(ctx context.Context) error
+	DeleteADOUs(ctx context.Context) error
 	DeleteAlert(ctx context.Context, id string) error
 	DeleteAlertsByIDs(ctx context.Context, dollar_1 []string) error
 	DeleteAutoEnrollmentToken(ctx context.Context, id string) error
@@ -305,6 +308,7 @@ type Querier interface {
 	FinishPRTGPause(ctx context.Context, arg FinishPRTGPauseParams) error
 	// Also accepts a script whose start was never reported because the server was away.
 	FinishPatchRunScript(ctx context.Context, arg FinishPatchRunScriptParams) (int64, error)
+	ForgetDeletedADOUGroups(ctx context.Context) error
 	GetADConnection(ctx context.Context) (AdConnection, error)
 	GetAcceptedVersionsByUserID(ctx context.Context, userID string) ([]string, error)
 	// A pause with what decides whether it can end. A run is queued for a moment after its pause.
@@ -579,7 +583,10 @@ type Querier interface {
 	InsertVMRollback(ctx context.Context, arg InsertVMRollbackParams) (VmRollback, error)
 	InsertVMSnapshot(ctx context.Context, arg InsertVMSnapshotParams) (VmSnapshot, error)
 	ListADComputers(ctx context.Context) ([]AdComputer, error)
+	ListADGroupHosts(ctx context.Context) ([]AdGroupHost, error)
 	ListADHosts(ctx context.Context) ([]ListADHostsRow, error)
+	ListADOUGroups(ctx context.Context) ([]AdOuGroup, error)
+	ListADOUs(ctx context.Context) ([]AdOu, error)
 	ListActiveAlertsByType(ctx context.Context, type_ string) ([]ListActiveAlertsByTypeRow, error)
 	ListActiveComplianceScans(ctx context.Context) ([]ListActiveComplianceScansRow, error)
 	ListActivePRTGPauseIDs(ctx context.Context) ([]ListActivePRTGPauseIDsRow, error)
@@ -742,6 +749,8 @@ type Querier interface {
 	RevokeSessionByID(ctx context.Context, arg RevokeSessionByIDParams) error
 	RevokeTrustedDeviceByID(ctx context.Context, arg RevokeTrustedDeviceByIDParams) error
 	SaveADConnection(ctx context.Context, arg SaveADConnectionParams) (AdConnection, error)
+	SaveADOUGroup(ctx context.Context, arg SaveADOUGroupParams) error
+	SetADGroupOU(ctx context.Context, groupOuID *string) (int64, error)
 	SetADHostLink(ctx context.Context, arg SetADHostLinkParams) error
 	SetADReadFailed(ctx context.Context, arg SetADReadFailedParams) error
 	SetADReadSucceeded(ctx context.Context) error

@@ -54,6 +54,27 @@ const STATUS = {
 	last_error: null,
 };
 
+const OUS = [
+	{ id: "o1", path: ["Servers"] },
+	{ id: "o2", path: ["Servers", "Web"] },
+	{ id: "o3", path: ["Clients"] },
+];
+const PLAN = {
+	groups: [
+		{
+			ou_id: "o2",
+			path: ["Servers", "Web"],
+			name: "Web",
+			group_id: "",
+			deleted: false,
+			hosts: [{ id: "h1", name: "web-a" }],
+			new_hosts: 1,
+		},
+	],
+	outside: [{ id: "h2", name: "db-a" }],
+	moved: [],
+};
+
 const show = (element) =>
 	render(
 		<QueryClientProvider
@@ -70,6 +91,7 @@ const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("Active Directory", () => {
 	let computers;
+	let groups;
 	const status = (data) =>
 		vi.spyOn(activeDirectoryAPI, "status").mockResolvedValue({ data });
 	const host = (data) =>
@@ -80,6 +102,9 @@ describe("Active Directory", () => {
 		auth.allowed = true;
 		localStorage.clear();
 		status(STATUS);
+		groups = vi
+			.spyOn(activeDirectoryAPI, "groups")
+			.mockResolvedValue({ data: { ou_id: null, ous: OUS, plan: null } });
 		computers = vi
 			.spyOn(activeDirectoryAPI, "computers")
 			.mockResolvedValue({ data: { items: [WEB], total: 1 } });
@@ -176,6 +201,58 @@ describe("Active Directory", () => {
 		expect(await screen.findByText("WEB01")).toBeInTheDocument();
 		expect(screen.queryByText("Read the domain now")).toBeNull();
 		expect(screen.queryByLabelText("Edit connection")).toBeNull();
+		expect(screen.queryByText("Set up host groups")).toBeNull();
+	});
+
+	it("shows the host groups of a unit before they are made", async () => {
+		const save = vi
+			.spyOn(activeDirectoryAPI, "setGroups")
+			.mockResolvedValue({ data: { ok: true } });
+		groups.mockImplementation(async (ou) => ({
+			data: { ou_id: null, ous: OUS, plan: ou ? PLAN : null },
+		}));
+		show(<ActiveDirectory />);
+		fireEvent.click(await screen.findByText("Set up host groups"));
+		expect(await screen.findByRole("button", { name: "Save" })).toBeDisabled();
+		fill("Create groups from the units below", "o1");
+		expect(await screen.findByText("web-a")).toBeInTheDocument();
+		expect(screen.getByText(/db-a/)).toBeInTheDocument();
+		expect(groups).toHaveBeenLastCalledWith("o1");
+		expect(save).not.toHaveBeenCalled();
+		click("Save");
+		await waitFor(() => expect(save).toHaveBeenCalledWith("o1"));
+	});
+
+	it("lists moved hosts and turns the host groups off", async () => {
+		const save = vi
+			.spyOn(activeDirectoryAPI, "setGroups")
+			.mockResolvedValue({ data: { ok: true } });
+		groups.mockResolvedValue({
+			data: {
+				ou_id: "o1",
+				ous: OUS,
+				plan: {
+					...PLAN,
+					moved: [{ id: "h3", name: "sql-a", group: "SQL", ou: "Web" }],
+				},
+			},
+		});
+		show(<ActiveDirectory />);
+		expect(await screen.findByText(/1 host has moved/)).toBeInTheDocument();
+		click("Edit host groups");
+		expect(
+			await screen.findByText("sql-a: in the group SQL, now in Web"),
+		).toBeInTheDocument();
+		click("Turn off");
+		await waitFor(() => expect(save).toHaveBeenCalledWith(""));
+	});
+
+	it("says so when the unit is gone", async () => {
+		groups.mockResolvedValue({
+			data: { ou_id: "gone", ous: OUS, plan: null },
+		});
+		show(<ActiveDirectory />);
+		expect(await screen.findByText(/was not found/)).toBeInTheDocument();
 	});
 
 	it("shows the account of a host", async () => {

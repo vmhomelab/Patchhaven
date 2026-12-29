@@ -844,6 +844,8 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/hosts/{hostId}", activeDirectoryHandler.GetHost)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Put("/active-directory/hosts/{hostId}", activeDirectoryHandler.SetHost)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Post("/active-directory/refresh", activeDirectoryHandler.Refresh)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/groups", activeDirectoryHandler.GetGroups)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Put("/active-directory/groups", activeDirectoryHandler.SetGroups)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Put("/active-directory/connection", activeDirectoryHandler.SaveConnection)
 			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Delete("/active-directory/connection", activeDirectoryHandler.DeleteConnection)
 

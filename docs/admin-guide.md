@@ -77,7 +77,7 @@ Patchhaven uses a lightweight agent model:
 | **Vulnerabilities** | Which known [vulnerabilities (CVEs)](#vulnerabilities) are open on which Linux and Windows host, how severe they are and which update closes them |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
 | **Software Inventory** | Every installed program on every Linux, FreeBSD and Windows host, with version, publisher and install date, searchable and exportable as CSV, plus a page per host with its hardware, disks and network |
-| **Active Directory** | Which computers of the [domain](#active-directory) have no agent, and the organizational unit, description, manager and last sign-in of each host |
+| **Active Directory** | Which computers of the [domain](#active-directory) have no agent, and the organizational unit, description, manager and last sign-in of each host. Can create [host groups](#active-directory-groups) from organizational units |
 | **Remote Actions** | Reboot hosts from the browser; on Windows also uninstall and block updates and run PowerShell |
 | **Agent Settings** | Change the settings of a host's agent [on its page](#agent-settings-tab) instead of in `config.yml` |
 | **Remote Access** | In-browser RDP via Guacamole, SSH terminal, and the [console of a VM](#vm-console) |
@@ -1486,6 +1486,19 @@ A domain controller only offers LDAPS once it has a certificate, for example fro
 **How hosts are matched.** By host name, or by friendly name if the host has not reported one. If both names have a domain, it must be the same. If a name fits several hosts or accounts, none is chosen, and the list names the hosts. Choose the account yourself with the pencil on the host's page in the inventory, or mark a host as having no account (needs `can_manage_hosts`).
 
 **On the host's page** in the inventory you then see its organizational unit, description, manager (**Managed by** in the domain) and last sign-in. The main page of the host shows the first three in short. The domain updates the last sign-in only every 9 to 14 days, so the computer may have signed in later than shown.
+
+<a id="active-directory-groups"></a>
+
+**Host groups from organizational units.** Patchhaven can create [host groups](#managing-host-groups) from the organizational units below one that you choose, such as the one for your servers. Click **Set up host groups** (needs `can_manage_hosts`), choose the unit, check the preview and save. From then on, Patchhaven adds new hosts each time it reads the domain.
+
+- A host is put into the group of the unit that its computer account is directly in. A unit inside another one gets its own group, such as **Web / Production**. Hosts directly in the chosen unit get no group.
+- A group is created with its first host, so units without hosts do not create empty groups.
+- If you already have a group with that name, it is left alone, and the new one is called **Web (AD)**.
+- Patchhaven only adds, and puts each host into a group only once. If you remove a host from the group, rename the group or change the other groups of a host, it stays that way. A group that you delete comes back only if you save the host groups again.
+- If a computer is moved to another unit in the domain, its host stays in its group. **Edit host groups** lists these hosts, so that you can change the group yourself.
+- **Turn off**, or deleting the connection, stops this. The groups and their hosts stay.
+
+The new groups are not part of any patch schedule until you choose them there. Nothing changes in the domain.
 
 Only one domain can be connected.
 
@@ -5716,7 +5729,7 @@ Create, modify and delete hosts, packages, and containers.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; restart hosts; change agent settings, VNC settings and the VM of a host; with `can_manage_patching`, roll a host back to a snapshot |
+| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; create host groups from Active Directory; restart hosts; change agent settings, VNC settings and the VM of a host; with `can_manage_patching`, roll a host back to a snapshot |
 | `can_manage_packages` | Manage Packages | Edit package inventory and metadata |
 | `can_manage_docker` | Manage Docker | Update Docker containers; delete Docker containers, images, volumes and networks |
 

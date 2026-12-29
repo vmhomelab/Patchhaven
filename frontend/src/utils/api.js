@@ -491,6 +491,10 @@ export const activeDirectoryAPI = {
 	saveConnection: (data) =>
 		api.put("/active-directory/connection", data, { timeout: AD_TIMEOUT_MS }),
 	deleteConnection: () => api.delete("/active-directory/connection"),
+	// With a unit: what would come from it, instead of from the one in use.
+	groups: (ouId) =>
+		api.get("/active-directory/groups", { params: ouId ? { ou: ouId } : {} }),
+	setGroups: (ouId) => api.put("/active-directory/groups", { ou_id: ouId }),
 };
 
 export const vulnerabilitiesAPI = {

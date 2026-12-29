@@ -42,7 +42,7 @@ Everything runs in your own network, and Patchhaven sends no usage statistics.
 ### Overview and alerts
 
 - **Inventory.** Packages, repositories, hardware and restarts per host, with a page for each host.
-- **Active Directory.** Which computers of your domain have no agent yet, and the organizational unit, description and manager of each host. Read-only, over LDAPS.
+- **Active Directory.** Which computers of your domain have no agent yet, and the organizational unit, description and manager of each host. Can create host groups from your organizational units. Read-only, over LDAPS.
 - **Vulnerabilities.** Which known CVEs are open on which Linux and Windows host, how severe they are and which update closes them. The comparison runs on your server.
 - **Alerts.** For hosts that are down, low disk space, failed services and available updates, by email, webhook, Discord and more.
 - **Compliance.** OpenSCAP CIS benchmarks and Docker Bench for Security.

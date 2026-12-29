@@ -28,7 +28,10 @@ const (
 )
 
 // Group managed service accounts are computers too, but have another category.
-const computerFilter = "(objectCategory=computer)"
+const (
+	computerFilter = "(objectCategory=computer)"
+	unitFilter     = "(objectCategory=organizationalUnit)"
+)
 
 var computerAttributes = []string{
 	"objectGUID", "cn", "sAMAccountName", "dNSHostName", "description", "managedBy", "operatingSystem", "operatingSystemVersion",
@@ -49,12 +52,25 @@ type Server struct {
 	BaseDN string
 }
 
+// Domain is what Read finds.
+type Domain struct {
+	Computers []Computer
+	Units     []Unit
+}
+
+// Unit is an organizational unit.
+type Unit struct {
+	ID   string   // objectGUID
+	Path []string // the names from the top down, its own last
+}
+
 // Computer is a computer account.
 type Computer struct {
 	ID          string // objectGUID
 	Name        string
 	DNSName     string
 	OU          string // such as "Servers / Web"
+	UnitID      string // the closest organizational unit, or empty
 	Description string
 	ManagedBy   string
 	OS          string
@@ -66,8 +82,8 @@ type Computer struct {
 	CreatedAt   time.Time
 }
 
-// Read signs in and returns all computer accounts.
-func Read(ctx context.Context, s Server) ([]Computer, error) {
+// Read signs in and returns all computer accounts and organizational units.
+func Read(ctx context.Context, s Server) (*Domain, error) {
 	dialer := &net.Dialer{Timeout: requestTimeout}
 	conn, err := ldap.DialURL("ldaps://"+net.JoinHostPort(s.Host, strconv.Itoa(s.Port)),
 		ldap.DialWithTLSConfig(hypervisor.TLSConfig(s.Fingerprint, s.Host)), ldap.DialWithDialer(dialer))
@@ -93,6 +109,10 @@ func Read(ctx context.Context, s Server) ([]Computer, error) {
 	if err != nil {
 		return nil, problem(ctx, err)
 	}
+	units, unitIDs, err := readUnits(conn, s.BaseDN)
+	if err != nil {
+		return nil, problem(ctx, err)
+	}
 	computers := make([]Computer, 0, len(found.Entries))
 	managers := map[string]string{}
 	for _, e := range found.Entries {
@@ -110,13 +130,37 @@ func Read(ctx context.Context, s Server) ([]Computer, error) {
 			}
 			c.ManagedBy = name
 		}
+		// It can also be in a container within a unit.
+		for path := pathOf(e.DN); c.UnitID == "" && len(path) > 1; {
+			path = path[:len(path)-1]
+			c.UnitID = unitIDs[pathKey(path)]
+		}
 		computers = append(computers, c)
 	}
 	if len(computers) == 0 {
 		return nil, errNoComputers
 	}
-	return computers, nil
+	return &Domain{Computers: computers, Units: units}, nil
 }
+
+func readUnits(conn *ldap.Conn, base string) ([]Unit, map[string]string, error) {
+	found, err := conn.SearchWithPaging(search(base, ldap.ScopeWholeSubtree, unitFilter, []string{"objectGUID"}), pageSize)
+	if err != nil {
+		return nil, nil, err
+	}
+	var units []Unit
+	ids := map[string]string{}
+	for _, e := range found.Entries {
+		u := Unit{ID: guid(e.GetRawAttributeValue("objectGUID")), Path: pathOf(e.DN)}
+		if u.ID != "" && len(u.Path) > 0 {
+			units = append(units, u)
+			ids[pathKey(u.Path)] = u.ID
+		}
+	}
+	return units, ids, nil
+}
+
+func pathKey(path []string) string { return strings.ToLower(strings.Join(path, "\x00")) }
 
 func search(base string, scope int, filter string, attributes []string) *ldap.SearchRequest {
 	return ldap.NewSearchRequest(base, scope, ldap.NeverDerefAliases, 0, 0, false, filter, attributes, nil)

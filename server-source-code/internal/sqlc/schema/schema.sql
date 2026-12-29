@@ -1346,7 +1346,8 @@ CREATE TABLE IF NOT EXISTS ad_connection (
     base_dn TEXT NOT NULL,
     last_success_at TIMESTAMP(3),
     last_error TEXT,
-    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    group_ou_id TEXT
 );
 
 -- The computer accounts as they were when the domain was last read.
@@ -1361,7 +1362,8 @@ CREATE TABLE IF NOT EXISTS ad_computers (
     os_version TEXT NOT NULL,
     enabled BOOLEAN NOT NULL,
     last_logon_at TIMESTAMP(3),
-    created_at TIMESTAMP(3)
+    created_at TIMESTAMP(3),
+    ou_id TEXT
 );
 
 -- Hosts whose account was chosen by hand. The others are matched by name. computer_id is NULL for
@@ -1369,4 +1371,24 @@ CREATE TABLE IF NOT EXISTS ad_computers (
 CREATE TABLE IF NOT EXISTS ad_host_links (
     host_id TEXT PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,
     computer_id TEXT UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS ad_ous (
+    id TEXT PRIMARY KEY, -- objectGUID
+    path TEXT[] NOT NULL -- the names from the top down, its own last
+);
+
+-- Both tables outlive the connection, so that connecting again does not make everything twice.
+-- host_group_id is NULL once the group was deleted, so that it does not come back by itself.
+CREATE TABLE IF NOT EXISTS ad_ou_groups (
+    ou_id TEXT PRIMARY KEY,
+    host_group_id TEXT REFERENCES host_groups(id) ON DELETE SET NULL
+);
+
+-- The group each host was put into. A host is put into a group only once, so that taking it out
+-- by hand lasts. added is false if it was in the group already.
+CREATE TABLE IF NOT EXISTS ad_group_hosts (
+    host_id TEXT PRIMARY KEY REFERENCES hosts(id) ON DELETE CASCADE,
+    host_group_id TEXT NOT NULL REFERENCES host_groups(id) ON DELETE CASCADE,
+    added BOOLEAN NOT NULL
 );

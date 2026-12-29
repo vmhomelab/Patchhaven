@@ -245,6 +245,7 @@ var auditIgnored = map[string]bool{
 	"PUT /active-directory/connection":            true,
 	"DELETE /active-directory/connection":         true,
 	"PUT /active-directory/hosts/{hostId}":        true,
+	"PUT /active-directory/groups":                true,
 	"PUT /hosts/{hostId}/vnc":                     true,
 	"DELETE /hosts/{hostId}/vnc":                  true,
 	"POST /host-commands/{id}/cancel":             true,

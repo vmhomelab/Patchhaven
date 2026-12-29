@@ -20,6 +20,7 @@ type AdComputer struct {
 	Enabled     bool             `json:"enabled"`
 	LastLogonAt pgtype.Timestamp `json:"last_logon_at"`
 	CreatedAt   pgtype.Timestamp `json:"created_at"`
+	OuID        *string          `json:"ou_id"`
 }
 
 type AdConnection struct {
@@ -33,11 +34,28 @@ type AdConnection struct {
 	LastSuccessAt   pgtype.Timestamp `json:"last_success_at"`
 	LastError       *string          `json:"last_error"`
 	UpdatedAt       pgtype.Timestamp `json:"updated_at"`
+	GroupOuID       *string          `json:"group_ou_id"`
+}
+
+type AdGroupHost struct {
+	HostID      string `json:"host_id"`
+	HostGroupID string `json:"host_group_id"`
+	Added       bool   `json:"added"`
 }
 
 type AdHostLink struct {
 	HostID     string  `json:"host_id"`
 	ComputerID *string `json:"computer_id"`
+}
+
+type AdOu struct {
+	ID   string   `json:"id"`
+	Path []string `json:"path"`
+}
+
+type AdOuGroup struct {
+	OuID        string  `json:"ou_id"`
+	HostGroupID *string `json:"host_group_id"`
 }
 
 type Alert struct {

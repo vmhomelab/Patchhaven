@@ -4,7 +4,14 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { AlertTriangle, Edit, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+	AlertTriangle,
+	Edit,
+	FolderTree,
+	Plus,
+	RefreshCw,
+	Trash2,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
@@ -17,6 +24,7 @@ import {
 } from "../../utils/api";
 import { LogonHint } from "../host/ActiveDirectoryInfo";
 import AdConnectionModal from "./AdConnectionModal";
+import AdGroupsModal from "./AdGroupsModal";
 import {
 	Pager,
 	SearchBox,
@@ -213,6 +221,52 @@ const Tile = ({ label, value, warn }) => (
 	</div>
 );
 
+/** Says which organizational unit the host groups come from. */
+const HostGroups = ({ canEdit }) => {
+	const [editing, setEditing] = useState(false);
+	const { data } = useQuery({
+		queryKey: ["inventory", "ad", "groups", ""],
+		queryFn: () => activeDirectoryAPI.groups().then((r) => r.data),
+	});
+	if (!data || (!data.ou_id && !canEdit)) return null;
+	const ou = data.ous.find((o) => o.id === data.ou_id);
+	const made = data.plan?.groups.filter((g) => g.group_id).length ?? 0;
+	const moved = data.plan?.moved.length ?? 0;
+	return (
+		<div className="card p-3 mb-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+			<p className="flex items-center gap-2 text-secondary-700 dark:text-secondary-200">
+				<FolderTree className="h-5 w-5 flex-shrink-0 text-secondary-400" />
+				<span>
+					{!data.ou_id ? (
+						"Patchhaven can create host groups from your organizational units."
+					) : !ou ? (
+						<span className="text-warning-700 dark:text-warning-300">
+							The organizational unit for the host groups was not found the last
+							time the domain was read. The groups stay as they are.
+						</span>
+					) : (
+						<>
+							Host groups from <strong>{ou.path.join(" / ")}</strong>: {made}
+							{moved > 0 &&
+								`. ${moved} ${moved === 1 ? "host has" : "hosts have"} moved in the domain`}
+						</>
+					)}
+				</span>
+			</p>
+			{canEdit && (
+				<button
+					type="button"
+					onClick={() => setEditing(true)}
+					className="btn-outline text-sm"
+				>
+					{data.ou_id ? "Edit host groups" : "Set up host groups"}
+				</button>
+			)}
+			{editing && <AdGroupsModal onClose={() => setEditing(false)} />}
+		</div>
+	);
+};
+
 /** Compares the computer accounts of a domain with the hosts. */
 const ActiveDirectory = () => {
 	const queryClient = useQueryClient();
@@ -224,8 +278,10 @@ const ActiveDirectory = () => {
 		queryKey: ["inventory", "ad", "status"],
 		queryFn: () => activeDirectoryAPI.status().then((r) => r.data),
 	});
-	const reload = () =>
+	const reload = () => {
 		queryClient.invalidateQueries({ queryKey: ["inventory", "ad"] });
+		queryClient.invalidateQueries({ queryKey: ["hostGroups"] });
+	};
 	const onError = (err) => toast.error(formatError(err));
 	const read = useMutation({
 		mutationFn: activeDirectoryAPI.refresh,
@@ -243,7 +299,7 @@ const ActiveDirectory = () => {
 		const ok = await confirm({
 			title: "Delete connection",
 			message:
-				"Delete the connection to Active Directory? Patchhaven forgets the computer accounts and which of them you chose by hand. Nothing changes in the domain.",
+				"Delete the connection to Active Directory? Patchhaven forgets the computer accounts and which of them you chose by hand. Host groups that came from it stay. Nothing changes in the domain.",
 			confirmLabel: "Delete connection",
 		});
 		if (ok) remove.mutate();
@@ -367,6 +423,7 @@ const ActiveDirectory = () => {
 				<Tile label="Linked to a host" value={data.linked} />
 				<Tile label="Computer accounts" value={data.computers} />
 			</div>
+			<HostGroups canEdit={canManageHosts()} />
 			<Computers status={data} />
 			<p className="mt-2 text-xs text-secondary-500 dark:text-secondary-400 flex items-center gap-1">
 				Inactive means disabled, or no sign-in to the domain for 90 days.

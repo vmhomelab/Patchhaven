@@ -11,6 +11,28 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addADGroupHost = `-- name: AddADGroupHost :exec
+WITH inserted AS (
+    INSERT INTO host_group_memberships (id, host_id, host_group_id)
+    VALUES (gen_random_uuid()::text, $1, $2)
+    ON CONFLICT (host_id, host_group_id) DO NOTHING
+    RETURNING id
+)
+INSERT INTO ad_group_hosts (host_id, host_group_id, added)
+VALUES ($1, $2, EXISTS (SELECT 1 FROM inserted))
+`
+
+type AddADGroupHostParams struct {
+	HostID      string `json:"host_id"`
+	HostGroupID string `json:"host_group_id"`
+}
+
+// Puts a host into a group and remembers whether it was there before.
+func (q *Queries) AddADGroupHost(ctx context.Context, arg AddADGroupHostParams) error {
+	_, err := q.db.Exec(ctx, addADGroupHost, arg.HostID, arg.HostGroupID)
+	return err
+}
+
 const deleteADComputers = `-- name: DeleteADComputers :exec
 DELETE FROM ad_computers
 `
@@ -50,8 +72,26 @@ func (q *Queries) DeleteADHostLinks(ctx context.Context) error {
 	return err
 }
 
+const deleteADOUs = `-- name: DeleteADOUs :exec
+DELETE FROM ad_ous
+`
+
+func (q *Queries) DeleteADOUs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteADOUs)
+	return err
+}
+
+const forgetDeletedADOUGroups = `-- name: ForgetDeletedADOUGroups :exec
+DELETE FROM ad_ou_groups WHERE host_group_id IS NULL
+`
+
+func (q *Queries) ForgetDeletedADOUGroups(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetDeletedADOUGroups)
+	return err
+}
+
 const getADConnection = `-- name: GetADConnection :one
-SELECT id, host, port, cert_fingerprint, username, password, base_dn, last_success_at, last_error, updated_at FROM ad_connection
+SELECT id, host, port, cert_fingerprint, username, password, base_dn, last_success_at, last_error, updated_at, group_ou_id FROM ad_connection
 `
 
 func (q *Queries) GetADConnection(ctx context.Context) (AdConnection, error) {
@@ -68,12 +108,13 @@ func (q *Queries) GetADConnection(ctx context.Context) (AdConnection, error) {
 		&i.LastSuccessAt,
 		&i.LastError,
 		&i.UpdatedAt,
+		&i.GroupOuID,
 	)
 	return i, err
 }
 
 const listADComputers = `-- name: ListADComputers :many
-SELECT id, name, dns_name, ou, description, managed_by, os, os_version, enabled, last_logon_at, created_at FROM ad_computers ORDER BY lower(name), id
+SELECT id, name, dns_name, ou, description, managed_by, os, os_version, enabled, last_logon_at, created_at, ou_id FROM ad_computers ORDER BY lower(name), id
 `
 
 func (q *Queries) ListADComputers(ctx context.Context) ([]AdComputer, error) {
@@ -97,7 +138,32 @@ func (q *Queries) ListADComputers(ctx context.Context) ([]AdComputer, error) {
 			&i.Enabled,
 			&i.LastLogonAt,
 			&i.CreatedAt,
+			&i.OuID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listADGroupHosts = `-- name: ListADGroupHosts :many
+SELECT host_id, host_group_id, added FROM ad_group_hosts
+`
+
+func (q *Queries) ListADGroupHosts(ctx context.Context) ([]AdGroupHost, error) {
+	rows, err := q.db.Query(ctx, listADGroupHosts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdGroupHost
+	for rows.Next() {
+		var i AdGroupHost
+		if err := rows.Scan(&i.HostID, &i.HostGroupID, &i.Added); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -149,6 +215,54 @@ func (q *Queries) ListADHosts(ctx context.Context) ([]ListADHostsRow, error) {
 	return items, nil
 }
 
+const listADOUGroups = `-- name: ListADOUGroups :many
+SELECT ou_id, host_group_id FROM ad_ou_groups
+`
+
+func (q *Queries) ListADOUGroups(ctx context.Context) ([]AdOuGroup, error) {
+	rows, err := q.db.Query(ctx, listADOUGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdOuGroup
+	for rows.Next() {
+		var i AdOuGroup
+		if err := rows.Scan(&i.OuID, &i.HostGroupID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listADOUs = `-- name: ListADOUs :many
+SELECT id, path FROM ad_ous ORDER BY path, id
+`
+
+func (q *Queries) ListADOUs(ctx context.Context) ([]AdOu, error) {
+	rows, err := q.db.Query(ctx, listADOUs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdOu
+	for rows.Next() {
+		var i AdOu
+		if err := rows.Scan(&i.ID, &i.Path); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockADConnection = `-- name: LockADConnection :one
 SELECT updated_at FROM ad_connection FOR UPDATE
 `
@@ -166,7 +280,7 @@ INSERT INTO ad_connection (host, port, cert_fingerprint, username, password, bas
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (id) DO UPDATE
 SET host = $1, port = $2, cert_fingerprint = $3, username = $4, password = $5, base_dn = $6, updated_at = clock_timestamp()
-RETURNING id, host, port, cert_fingerprint, username, password, base_dn, last_success_at, last_error, updated_at
+RETURNING id, host, port, cert_fingerprint, username, password, base_dn, last_success_at, last_error, updated_at, group_ou_id
 `
 
 type SaveADConnectionParams struct {
@@ -199,8 +313,36 @@ func (q *Queries) SaveADConnection(ctx context.Context, arg SaveADConnectionPara
 		&i.LastSuccessAt,
 		&i.LastError,
 		&i.UpdatedAt,
+		&i.GroupOuID,
 	)
 	return i, err
+}
+
+const saveADOUGroup = `-- name: SaveADOUGroup :exec
+INSERT INTO ad_ou_groups (ou_id, host_group_id) VALUES ($1, $2)
+ON CONFLICT (ou_id) DO UPDATE SET host_group_id = $2
+`
+
+type SaveADOUGroupParams struct {
+	OuID        string  `json:"ou_id"`
+	HostGroupID *string `json:"host_group_id"`
+}
+
+func (q *Queries) SaveADOUGroup(ctx context.Context, arg SaveADOUGroupParams) error {
+	_, err := q.db.Exec(ctx, saveADOUGroup, arg.OuID, arg.HostGroupID)
+	return err
+}
+
+const setADGroupOU = `-- name: SetADGroupOU :execrows
+UPDATE ad_connection SET group_ou_id = $1
+`
+
+func (q *Queries) SetADGroupOU(ctx context.Context, groupOuID *string) (int64, error) {
+	result, err := q.db.Exec(ctx, setADGroupOU, groupOuID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setADHostLink = `-- name: SetADHostLink :exec

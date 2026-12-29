@@ -57,6 +57,19 @@ func Computer(name string, extra map[string]string) Entry {
 	return Entry{DN: "CN=" + name + ",OU=Servers," + Domain, Attributes: attributes}
 }
 
+// Unit returns an organizational unit, such as "OU=Web,OU=Servers".
+func Unit(rdns string) Entry {
+	id := sha256.Sum256([]byte(rdns))
+	return Entry{DN: rdns + "," + Domain, Attributes: map[string]string{"objectGUID": string(id[:16]), "objectCategory": "organizationalUnit"}}
+}
+
+// ComputerIn returns an active computer account in a unit.
+func ComputerIn(rdns, name string) Entry {
+	c := Computer(name, nil)
+	c.DN = "CN=" + name + "," + rdns + "," + Domain
+	return c
+}
+
 // New starts a server on localhost with a self-signed certificate.
 func New(t testing.TB, entries ...Entry) *Server {
 	t.Helper()
@@ -134,7 +147,7 @@ func (s *Server) refusal() string {
 	return s.Refusal
 }
 
-// search answers the three searches of Patchhaven: for the domain, computers and one object.
+// search answers the searches of Patchhaven: for the domain, computers, units and one object.
 func (s *Server) search(id int64, request *ber.Packet, signedIn bool) []*ber.Packet {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
@@ -149,12 +162,14 @@ func (s *Server) search(id int64, request *ber.Packet, signedIn bool) []*ber.Pac
 	if !signedIn {
 		return []*ber.Packet{message(id, result(ldap.ApplicationSearchResultDone, ldap.LDAPResultOperationsError, "a successful bind must be completed"))}
 	}
+	filter, _ := ldap.DecompileFilter(op.Children[6])
+	category := strings.TrimSuffix(strings.TrimPrefix(filter, "(objectCategory="), ")")
 	var found []Entry
 	exists := strings.EqualFold(base, Domain)
 	for _, e := range s.Entries {
 		if whole && strings.HasSuffix(e.DN, ","+base) {
 			exists = true
-			if e.Attributes["objectCategory"] == "computer" {
+			if e.Attributes["objectCategory"] == category {
 				found = append(found, e)
 			}
 		} else if e.DN == base {
@@ -166,7 +181,9 @@ func (s *Server) search(id int64, request *ber.Packet, signedIn bool) []*ber.Pac
 	}
 	done := message(id, result(ldap.ApplicationSearchResultDone, ldap.LDAPResultSuccess, ""))
 	if whole {
-		s.Requests++
+		if category == "computer" {
+			s.Requests++
+		}
 		found = page(request, found, done)
 	}
 	var answers []*ber.Packet

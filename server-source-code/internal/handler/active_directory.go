@@ -41,7 +41,7 @@ type ActiveDirectoryHandler struct {
 	audit       *store.AuditLogsStore
 	enc         *util.Encryption
 	service     *activedirectory.Service
-	read        func(context.Context, activedirectory.Server) ([]activedirectory.Computer, error)
+	read        func(context.Context, activedirectory.Server) (*activedirectory.Domain, error)
 	log         *slog.Logger
 }
 
@@ -176,7 +176,7 @@ func (h *ActiveDirectoryHandler) SaveConnection(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
-	computers, err := h.read(r.Context(), activedirectory.Server{
+	domain, err := h.read(r.Context(), activedirectory.Server{
 		Host: req.Host, Port: int(req.Port), Username: req.Username, Password: req.Password, Fingerprint: req.CertFingerprint, BaseDN: req.BaseDN,
 	})
 	var cert *hypervisor.CertificateError
@@ -200,14 +200,14 @@ func (h *ActiveDirectoryHandler) SaveConnection(w http.ResponseWriter, r *http.R
 		Host: req.Host, Port: req.Port, CertFingerprint: req.CertFingerprint, Username: req.Username, Password: password, BaseDn: req.BaseDN,
 	})
 	if err == nil {
-		err = activedirectory.Store(r.Context(), d, conn.UpdatedAt, computers)
+		err = activedirectory.Store(r.Context(), d, conn.UpdatedAt, domain)
 	}
 	if err != nil {
 		h.fail(w, "save connection", err)
 		return
 	}
 	h.record(r, "ad_connection_saved", map[string]any{"host": conn.Host, "port": conn.Port, "username": conn.Username, "base_dn": conn.BaseDn, "cert_fingerprint": conn.CertFingerprint})
-	JSON(w, http.StatusOK, map[string]any{"computers": len(computers)})
+	JSON(w, http.StatusOK, map[string]any{"computers": len(domain.Computers)})
 }
 
 // DeleteConnection handles DELETE /active-directory/connection.
@@ -227,6 +227,9 @@ func (h *ActiveDirectoryHandler) DeleteConnection(w http.ResponseWriter, r *http
 	}
 	if err == nil {
 		err = q.DeleteADHostLinks(r.Context())
+	}
+	if err == nil {
+		err = q.DeleteADOUs(r.Context())
 	}
 	if err == nil {
 		err = tx.Commit(r.Context())
@@ -314,11 +317,7 @@ func (h *ActiveDirectoryHandler) ListComputers(w http.ResponseWriter, r *http.Re
 	items := make([]map[string]any, 0, limit)
 	for _, c := range found[start:min(start+limit, total)] {
 		item := adComputerResponse(c)
-		hosts := make([]map[string]any, len(overview.Hosts[c.ID]))
-		for i, host := range overview.Hosts[c.ID] {
-			hosts[i] = map[string]any{"id": host.ID, "name": host.FriendlyName}
-		}
-		item["linked"], item["hosts"] = overview.Linked[c.ID], hosts
+		item["linked"], item["hosts"] = overview.Linked[c.ID], adHosts(overview.Hosts[c.ID])
 		items = append(items, item)
 	}
 	JSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "limit": limit, "total": total})
@@ -418,6 +417,103 @@ func (h *ActiveDirectoryHandler) SetHost(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	h.record(r, "ad_host_changed", meta)
+	JSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func adHosts(hosts []db.ListADHostsRow) []map[string]any {
+	out := make([]map[string]any, len(hosts))
+	for i, host := range hosts {
+		out[i] = map[string]any{"id": host.ID, "name": host.FriendlyName}
+	}
+	return out
+}
+
+// GetGroups handles GET /active-directory/groups: the organizational units, the chosen one, and
+// what comes from it. With ou=<id> it says what would come from another one.
+func (h *ActiveDirectoryHandler) GetGroups(w http.ResponseWriter, r *http.Request) {
+	q := h.db.DB(r.Context()).Queries
+	conn, err := q.GetADConnection(r.Context())
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		h.fail(w, "load connection", err)
+		return
+	}
+	units, err := q.ListADOUs(r.Context())
+	if err != nil {
+		h.fail(w, "load units", err)
+		return
+	}
+	list := make([]map[string]any, len(units))
+	for i, u := range units {
+		list[i] = map[string]any{"id": u.ID, "path": u.Path}
+	}
+	out := map[string]any{"ou_id": conn.GroupOuID, "ous": list, "plan": nil}
+	wanted := r.URL.Query().Get("ou")
+	if wanted == "" && conn.GroupOuID != nil {
+		wanted = *conn.GroupOuID
+	}
+	if wanted != "" {
+		plan, err := activedirectory.PlanGroups(r.Context(), q, wanted, conn.GroupOuID != nil && *conn.GroupOuID == wanted)
+		if err != nil {
+			h.fail(w, "plan groups", err)
+			return
+		}
+		if plan != nil {
+			out["plan"] = groupPlanResponse(plan)
+		}
+	}
+	JSON(w, http.StatusOK, out)
+}
+
+func groupPlanResponse(p *activedirectory.GroupPlan) map[string]any {
+	groups := make([]map[string]any, len(p.Units))
+	for i, u := range p.Units {
+		groups[i] = map[string]any{
+			"ou_id": u.OU.ID, "path": u.OU.Path, "name": u.Name, "group_id": u.GroupID, "deleted": u.Deleted,
+			"hosts": adHosts(u.Hosts), "new_hosts": len(u.Add),
+		}
+	}
+	moved := make([]map[string]any, len(p.Moved))
+	for i, m := range p.Moved {
+		moved[i] = map[string]any{"id": m.Host.ID, "name": m.Host.FriendlyName, "group": m.Group, "ou": m.OU}
+	}
+	return map[string]any{"groups": groups, "outside": adHosts(p.Outside), "moved": moved}
+}
+
+// SetGroups handles PUT /active-directory/groups. An empty ou_id stops making groups.
+func (h *ActiveDirectoryHandler) SetGroups(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		OUID string `json:"ou_id"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		Error(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	d := h.db.DB(r.Context())
+	meta := map[string]any{"enabled": body.OUID != ""}
+	var chosen *string
+	if body.OUID != "" {
+		chosen = &body.OUID
+		units, err := d.Queries.ListADOUs(r.Context())
+		if err != nil {
+			h.fail(w, "load units", err)
+			return
+		}
+		for _, u := range units {
+			if u.ID == body.OUID {
+				meta["name"] = strings.Join(u.Path, " / ")
+			}
+		}
+	}
+	err := activedirectory.ChooseUnit(r.Context(), d, chosen)
+	if errors.Is(err, activedirectory.ErrNoUnit) {
+		Error(w, http.StatusBadRequest, "Choose an organizational unit")
+		return
+	}
+	if err != nil {
+		h.fail(w, "save groups", err)
+		return
+	}
+	h.record(r, "ad_groups_changed", meta)
 	JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

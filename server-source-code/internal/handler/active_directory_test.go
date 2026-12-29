@@ -45,6 +45,8 @@ func newADFixture(t *testing.T) (*patchScriptFixture, *adtest.Server, map[string
 	f.router.Get("/ad/hosts/{hostId}", h.GetHost)
 	f.router.Put("/ad/hosts/{hostId}", h.SetHost)
 	f.router.Post("/ad/refresh", h.Refresh)
+	f.router.Get("/ad/groups", h.GetGroups)
+	f.router.Put("/ad/groups", h.SetGroups)
 	f.router.Put("/ad/connection", h.SaveConnection)
 	f.router.Delete("/ad/connection", h.DeleteConnection)
 	srv := adtest.New(
@@ -187,4 +189,36 @@ func TestActiveDirectoryHost(t *testing.T) {
 	}
 	f.want(http.StatusNotFound, "GET", "/ad/hosts/gone", "viewer", nil)
 	f.want(http.StatusNotFound, "PUT", "/ad/hosts/gone", "boss", map[string]any{"mode": "none"})
+}
+
+func TestActiveDirectoryGroups(t *testing.T) {
+	f, srv, body := newADFixture(t)
+	if got := f.want(http.StatusOK, "GET", "/ad/groups", "viewer", nil); len(got["ous"].([]any)) != 0 || got["plan"] != nil {
+		t.Fatalf("groups = %v", got)
+	}
+	srv.Entries = append(srv.Entries, adtest.Unit("OU=Servers"), adtest.Unit("OU=Web,OU=Servers"))
+	srv.Entries[0] = adtest.ComputerIn("OU=Web,OU=Servers", "web")
+	f.want(http.StatusOK, "PUT", "/ad/connection", "boss", body)
+	units := f.want(http.StatusOK, "GET", "/ad/groups", "viewer", nil)["ous"].([]any)
+	if len(units) != 2 {
+		t.Fatalf("units = %v", units)
+	}
+	top := units[0].(map[string]any)["id"].(string)
+	group := func(path string) map[string]any {
+		t.Helper()
+		plan := f.want(http.StatusOK, "GET", path, "viewer", nil)["plan"].(map[string]any)
+		return plan["groups"].([]any)[0].(map[string]any)
+	}
+	if g := group("/ad/groups?ou=" + top); g["name"] != "Web" || g["new_hosts"] != 1.0 || g["group_id"] != "" {
+		t.Errorf("planned = %v", g)
+	}
+	f.want(http.StatusBadRequest, "PUT", "/ad/groups", "boss", map[string]any{"ou_id": "x"})
+	f.want(http.StatusOK, "PUT", "/ad/groups", "boss", map[string]any{"ou_id": top})
+	if g := group("/ad/groups"); g["group_id"] == "" || g["new_hosts"] != 0.0 {
+		t.Errorf("made = %v", g)
+	}
+	f.want(http.StatusOK, "PUT", "/ad/groups", "boss", map[string]any{"ou_id": ""})
+	if got := f.want(http.StatusOK, "GET", "/ad/groups", "viewer", nil); got["ou_id"] != nil {
+		t.Errorf("still on: %v", got)
+	}
 }

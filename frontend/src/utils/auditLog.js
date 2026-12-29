@@ -1,6 +1,8 @@
 const EVENT_LABELS = {
 	ad_connection_deleted: "Active Directory connection deleted",
 	ad_connection_saved: "Active Directory connection saved",
+	ad_groups_changed: "Host groups from Active Directory changed",
+	ad_groups_filled: "Host groups filled from Active Directory",
 	ad_host_changed: "Computer account of a host changed",
 	api_token_created: "API token created",
 	api_token_updated: "API token updated",
