@@ -14,6 +14,7 @@ import { Link, useParams } from "react-router-dom";
 import { HostActiveDirectory } from "../components/host/ActiveDirectoryInfo";
 import { DiskUsageList } from "../components/host/DiskUsage";
 import { OsSupportText } from "../components/host/OsSupport";
+import ExportButton from "../components/inventory/ExportButton";
 import HostNotes from "../components/inventory/HostNotes";
 import SoftwareInventory from "../components/inventory/SoftwareInventory";
 import { useDiskThreshold } from "../hooks/useDiskThreshold";
@@ -25,6 +26,7 @@ import {
 	formatError,
 	formatLiveUptime,
 	formatRelativeTime,
+	inventoryAPI,
 } from "../utils/api";
 import { formatMemoryGib } from "../utils/formatMemory";
 import { hostOSLabel } from "../utils/hostPlatform";
@@ -148,7 +150,12 @@ const InventoryHost = () => {
 							: `Last report ${formatRelativeTime(host.last_update)}`}
 					</p>
 				</div>
-				<div className="flex items-center gap-3">
+				<div className="flex flex-wrap items-center gap-3">
+					<ExportButton
+						label="Export host"
+						title="Download the hardware, system and network details of this host as CSV"
+						onExport={() => inventoryAPI.exportHosts({ host: hostId }, "host")}
+					/>
 					<Link
 						to={`/hosts/${hostId}`}
 						className="btn-outline flex items-center gap-2"

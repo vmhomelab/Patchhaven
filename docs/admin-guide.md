@@ -1430,7 +1430,7 @@ From there, you can drill into individual packages, set up a patch run, or narro
 
 The page has three tabs: **Software**, described first, [**Hosts**](#inventory-hosts) and [**Active Directory**](#active-directory).
 
-**Requires:** `can_view_packages`. The CSV export also needs `can_export_data`, and everything about hosts needs `can_view_hosts`.
+**Requires:** `can_view_packages`. Every CSV export also needs `can_export_data`, and everything about hosts needs `can_view_hosts`.
 
 | Column | What it shows |
 |--------|---------------|
@@ -1442,7 +1442,7 @@ The page has three tabs: **Software**, described first, [**Hosts**](#inventory-h
 | **Status** | Up to date, update available, or security update. |
 | **Source** | The repository, where known. |
 
-Search covers name, version, publisher and host. Filter by operating system or by **Only with updates**, and click a column heading to sort. The cards at the top are shortcuts: **Updates available** turns the update filter on and off, **Installations** clears every filter, and **Programs** and **Hosts** sort the list by name or by host. **Export CSV** downloads every row that matches the filters, not only the current page.
+Search covers name, version, publisher and host. Filter by operating system or by **Only with updates**, and click a column heading to sort. The cards at the top are shortcuts: **Updates available** turns the update filter on and off, **Installations** clears every filter, and **Programs** and **Hosts** sort the list by name or by host. **Export CSV** downloads every row that matches the filters, not only the current page ([more about the files](#inventory-export)).
 
 About the install date:
 
@@ -1466,6 +1466,8 @@ Click a host to see everything Patchhaven knows about it on one page:
 - **Installed software:** the Software list for this host only, with the same search, sorting and CSV export.
 
 **Manage host** opens the [Host Detail Page](#host-detail-page), where you patch and configure the host.
+
+**Export CSV** on the Hosts tab downloads all hosts that match the filters, one row per host with everything above except the installed software, plus the host groups. **Export host** on the page of a host downloads the same columns for that host only. Its software has its own export further down the page.
 
 <a id="active-directory"></a>
 
@@ -1492,6 +1494,8 @@ A domain controller only offers LDAPS once it has a certificate, for example fro
 
 **On the host's page** in the inventory you then see its organizational unit, description, manager (**Managed by** in the domain) and last sign-in. The main page of the host shows the first three in short. The domain updates the last sign-in only every 9 to 14 days, so the computer may have signed in later than shown.
 
+**Export.** **Export CSV** downloads the computers that match the filters, and **Export all computers** every account with and without agent, including inactive ones. The file has the columns of the list, plus the DNS name, whether the account is enabled or inactive, the agent, the host and its host groups.
+
 <a id="active-directory-groups"></a>
 
 **Host groups from organizational units.** Patchhaven can create [host groups](#managing-host-groups) from the organizational units below one that you choose, such as the one for your servers. Click **Set up host groups** (needs `can_manage_hosts`), choose the unit, check the preview and save. From then on, Patchhaven adds new hosts each time it reads the domain.
@@ -1506,6 +1510,14 @@ A domain controller only offers LDAPS once it has a certificate, for example fro
 The new groups are not part of any patch schedule until you choose them there. Nothing changes in the domain.
 
 Only one domain can be connected.
+
+<a id="inventory-export"></a>
+
+#### CSV Files and Excel
+
+If your browser is set to a language with a decimal comma, such as German, the files use semicolons and decimal commas, so that Excel in the same language opens them with a double click. Otherwise they use commas and decimal points, as does the API unless you add `separator=semicolon`. Times are in UTC.
+
+Excel guesses the type of each cell and may show a version such as `24.08` as a date or an IP address as a number. To prevent this, import the file with **Data > From Text/CSV** and choose not to detect data types. A value that starts with `=`, `+`, `-` or `@` gets an apostrophe in front, so that Excel does not run it as a formula.
 
 <a id="vulnerabilities"></a>
 

@@ -1,9 +1,8 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
 	AlertTriangle,
 	Boxes,
 	Clock,
-	Download,
 	Package,
 	RefreshCw,
 	Server,
@@ -12,9 +11,9 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
-import { useToast } from "../../contexts/ToastContext";
 import { formatError, formatInstallDate, inventoryAPI } from "../../utils/api";
 import { OSIcon } from "../../utils/osIcons.jsx";
+import ExportButton from "./ExportButton";
 import {
 	Pager,
 	PlatformSelect,
@@ -74,8 +73,7 @@ const StatCard = ({ icon: Icon, label, value, active, ...props }) => (
  * everything that compares hosts.
  */
 const SoftwareInventory = ({ hostId }) => {
-	const toast = useToast();
-	const { canExportData, canViewHosts } = useAuth();
+	const { canViewHosts } = useAuth();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const hostFilter = hostId || searchParams.get("host") || "";
 	const [platform, setPlatform] = useState("");
@@ -117,10 +115,6 @@ const SoftwareInventory = ({ hostId }) => {
 				.list({ ...filters, page, limit: pageSize })
 				.then((r) => r.data),
 		placeholderData: keepPreviousData,
-	});
-	const exportCsv = useMutation({
-		mutationFn: () => inventoryAPI.exportCsv(filters),
-		onError: (err) => toast.error(formatError(err)),
 	});
 
 	const items = data?.items || [];
@@ -242,18 +236,10 @@ const SoftwareInventory = ({ hostId }) => {
 						/>
 						Only with updates
 					</label>
-					{canExportData() && (
-						<button
-							type="button"
-							onClick={() => exportCsv.mutate()}
-							disabled={exportCsv.isPending || total === 0}
-							className="btn-outline flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-							title="Download everything that matches the filters"
-						>
-							<Download className="h-4 w-4" />
-							{exportCsv.isPending ? "Exporting..." : "Export CSV"}
-						</button>
-					)}
+					<ExportButton
+						onExport={() => inventoryAPI.exportCsv(filters)}
+						disabled={total === 0}
+					/>
 				</div>
 
 				<div className="flex-1 px-4 pb-4 min-h-0 md:overflow-auto">

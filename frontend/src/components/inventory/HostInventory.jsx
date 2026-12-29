@@ -7,6 +7,7 @@ import { formatMemoryGib } from "../../utils/formatMemory";
 import { hostOSLabel } from "../../utils/hostPlatform";
 import { hasNeverReported } from "../../utils/hostStatus";
 import { OSIcon } from "../../utils/osIcons.jsx";
+import ExportButton from "./ExportButton";
 import {
 	Pager,
 	PlatformSelect,
@@ -100,6 +101,10 @@ const HostInventory = () => {
 					placeholder="Search name, operating system, CPU, IP or MAC..."
 				/>
 				<PlatformSelect value={platform} onChange={setPlatform} />
+				<ExportButton
+					onExport={() => inventoryAPI.exportHosts(filters)}
+					disabled={total === 0}
+				/>
 			</div>
 			<div className="flex-1 px-4 pb-4 min-h-0 md:overflow-auto">
 				{isLoading ? (

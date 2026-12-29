@@ -450,31 +450,46 @@ export const packagesAPI = {
 			.then((r) => r.data),
 };
 
+// Excel splits a CSV at semicolons where the comma is the decimal separator, such as in German.
+const usesDecimalComma = () =>
+	new Intl.NumberFormat().format(1.5).includes(",");
+
+// Fetched rather than linked to, so that an error shows up in the app.
+const downloadCsv = async (path, params, name) => {
+	const res = await api
+		.get(path, {
+			params: {
+				...params,
+				...(usesDecimalComma() && { separator: "semicolon" }),
+			},
+			responseType: "blob",
+			timeout: 0,
+		})
+		.catch(async (err) => {
+			// With a blob response type the JSON error body arrives as a blob too.
+			if (err.response?.data instanceof Blob) {
+				try {
+					err.response.data = JSON.parse(await err.response.data.text());
+				} catch {
+					err.response.data = {};
+				}
+			}
+			throw err;
+		});
+	const url = URL.createObjectURL(res.data);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = `patchhaven-${name}-${new Date().toISOString().slice(0, 10)}.csv`;
+	link.click();
+	URL.revokeObjectURL(url);
+};
+
 export const inventoryAPI = {
 	list: (params = {}) => api.get("/inventory", { params }),
 	hosts: (params = {}) => api.get("/inventory/hosts", { params }),
-	// Fetched rather than linked to, so that an error shows up in the app.
-	exportCsv: async (params = {}) => {
-		const res = await api
-			.get("/inventory/export", { params, responseType: "blob", timeout: 0 })
-			.catch(async (err) => {
-				// With a blob response type the JSON error body arrives as a blob too.
-				if (err.response?.data instanceof Blob) {
-					try {
-						err.response.data = JSON.parse(await err.response.data.text());
-					} catch {
-						err.response.data = {};
-					}
-				}
-				throw err;
-			});
-		const url = URL.createObjectURL(res.data);
-		const link = document.createElement("a");
-		link.href = url;
-		link.download = `patchmon-inventory-${new Date().toISOString().slice(0, 10)}.csv`;
-		link.click();
-		URL.revokeObjectURL(url);
-	},
+	exportCsv: (params) => downloadCsv("/inventory/export", params, "software"),
+	exportHosts: (params, name = "hosts") =>
+		downloadCsv("/inventory/hosts/export", params, name),
 };
 
 // Reading all computers of a large domain takes a while.
@@ -484,6 +499,8 @@ export const activeDirectoryAPI = {
 	status: () => api.get("/active-directory"),
 	computers: (params = {}) =>
 		api.get("/active-directory/computers", { params }),
+	exportCsv: (params) =>
+		downloadCsv("/active-directory/export", params, "active-directory"),
 	host: (hostId) => api.get(`/active-directory/hosts/${hostId}`),
 	setHost: (hostId, data) => api.put(`/active-directory/hosts/${hostId}`, data),
 	refresh: () =>

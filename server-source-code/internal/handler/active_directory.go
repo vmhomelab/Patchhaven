@@ -286,14 +286,69 @@ func matchesSearch(c *db.AdComputer, search string) bool {
 // ListComputers handles GET /active-directory/computers: those without a host, or with all=true
 // every one. Accounts that are not in use are left out unless inactive=true.
 func (h *ActiveDirectoryHandler) ListComputers(w http.ResponseWriter, r *http.Request) {
-	f, sortKey, desc := inventoryQuery(r)
-	query := r.URL.Query()
 	page, limit := pageQuery(r)
 	overview, err := activedirectory.Load(r.Context(), h.db.DB(r.Context()).Queries)
 	if err != nil {
 		h.fail(w, "load computers", err)
 		return
 	}
+	found := findComputers(r, overview)
+	total := len(found)
+	start := min(min(page-1, total)*limit, total)
+	items := make([]map[string]any, 0, limit)
+	for _, c := range found[start:min(start+limit, total)] {
+		item := adComputerResponse(c)
+		item["linked"], item["hosts"] = overview.Linked[c.ID], adHosts(overview.Hosts[c.ID])
+		items = append(items, item)
+	}
+	JSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "limit": limit, "total": total})
+}
+
+// ExportComputers handles GET /active-directory/export and returns what ListComputers finds as CSV.
+func (h *ActiveDirectoryHandler) ExportComputers(w http.ResponseWriter, r *http.Request) {
+	q := h.db.DB(r.Context()).Queries
+	overview, err := activedirectory.Load(r.Context(), q)
+	if err != nil {
+		h.fail(w, "load computers", err)
+		return
+	}
+	var linked []string
+	for id := range overview.Linked {
+		linked = append(linked, overview.Hosts[id][0].ID)
+	}
+	memberships, err := q.GetHostGroupsForHosts(r.Context(), linked)
+	if err != nil {
+		h.fail(w, "load groups", err)
+		return
+	}
+	groups := map[string][]string{}
+	for _, m := range memberships {
+		groups[m.HostID] = append(groups[m.HostID], m.Name)
+	}
+	c := newCSVExport(w, r, "active-directory", "Computer", "DNS name", "Operating system", "Version", "Organizational unit", "Description", "Managed by",
+		"Enabled", "Inactive", "Last sign-in (UTC)", "Created (UTC)", "Agent", "Host", "Host groups")
+	for _, it := range findComputers(r, overview) {
+		var names []string
+		for _, host := range overview.Hosts[it.ID] {
+			names = append(names, host.FriendlyName)
+		}
+		agent, hostGroups := "no", ""
+		switch {
+		case overview.Linked[it.ID]:
+			agent, hostGroups = "yes", strings.Join(groups[overview.Hosts[it.ID][0].ID], ", ")
+		case len(names) > 0:
+			agent = "not clear"
+		}
+		c.row(it.Name, it.DnsName, it.Os, it.OsVersion, it.Ou, it.Description, it.ManagedBy, yesNo(it.Enabled), yesNo(isInactive(it)),
+			csvTime(it.LastLogonAt), csvTime(it.CreatedAt), agent, strings.Join(names, ", "), hostGroups)
+	}
+	c.w.Flush()
+}
+
+// findComputers returns the computers that match the filters of the request, sorted.
+func findComputers(r *http.Request, overview *activedirectory.Overview) []*db.AdComputer {
+	f, sortKey, desc := inventoryQuery(r)
+	query := r.URL.Query()
 	var found []*db.AdComputer
 	for i := range overview.Computers {
 		c := &overview.Computers[i]
@@ -312,15 +367,7 @@ func (h *ActiveDirectoryHandler) ListComputers(w http.ResponseWriter, r *http.Re
 		}
 		return compare(a, b)
 	})
-	total := len(found)
-	start := min(min(page-1, total)*limit, total)
-	items := make([]map[string]any, 0, limit)
-	for _, c := range found[start:min(start+limit, total)] {
-		item := adComputerResponse(c)
-		item["linked"], item["hosts"] = overview.Linked[c.ID], adHosts(overview.Hosts[c.ID])
-		items = append(items, item)
-	}
-	JSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "limit": limit, "total": total})
+	return found
 }
 
 // GetHost handles GET /active-directory/hosts/{hostId}.

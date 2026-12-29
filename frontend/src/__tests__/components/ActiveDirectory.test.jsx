@@ -14,6 +14,7 @@ vi.mock("../../contexts/AuthContext", () => ({
 	useAuth: () => ({
 		canManageSettings: () => auth.allowed,
 		canManageHosts: () => auth.allowed,
+		canExportData: () => auth.allowed,
 	}),
 }));
 vi.mock("../../contexts/ToastContext", () => ({
@@ -123,6 +124,30 @@ describe("Active Directory", () => {
 				inactive: true,
 				page: 1,
 			}),
+		);
+	});
+
+	it("exports the filtered list or every computer", async () => {
+		const exportCsv = vi
+			.spyOn(activeDirectoryAPI, "exportCsv")
+			.mockResolvedValue();
+		show(<ActiveDirectory />);
+		await screen.findByText("WEB01");
+		fill("Operating system", "server");
+		await waitFor(() =>
+			expect(computers.mock.lastCall[0]).toHaveProperty("kind"),
+		);
+		click("Export CSV");
+		await waitFor(() =>
+			expect(exportCsv).toHaveBeenLastCalledWith({
+				kind: "server",
+				sort: "name",
+				dir: "asc",
+			}),
+		);
+		click("Export all computers");
+		await waitFor(() =>
+			expect(exportCsv).toHaveBeenLastCalledWith({ all: true, inactive: true }),
 		);
 	});
 

@@ -779,6 +779,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			// Software inventory of all hosts.
 			r.With(middleware.RequirePermission("can_view_packages", permissionsStore)).Get("/inventory", inventoryHandler.List)
 			r.With(middleware.RequirePermission("can_view_packages", permissionsStore), middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/inventory/hosts", inventoryHandler.Hosts)
+			r.With(middleware.RequirePermission("can_view_packages", permissionsStore), middleware.RequirePermission("can_view_hosts", permissionsStore), middleware.RequirePermission("can_export_data", permissionsStore)).Get("/inventory/hosts/export", inventoryHandler.ExportHosts)
 			r.With(middleware.RequirePermission("can_view_packages", permissionsStore), middleware.RequirePermission("can_export_data", permissionsStore)).Get("/inventory/export", inventoryHandler.Export)
 
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/host-groups", hostGroupsHandler.List)
@@ -841,6 +842,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			// Computer accounts of the domain and the hosts they belong to.
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory", activeDirectoryHandler.Get)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/computers", activeDirectoryHandler.ListComputers)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore), middleware.RequirePermission("can_export_data", permissionsStore)).Get("/active-directory/export", activeDirectoryHandler.ExportComputers)
 			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/hosts/{hostId}", activeDirectoryHandler.GetHost)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Put("/active-directory/hosts/{hostId}", activeDirectoryHandler.SetHost)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Post("/active-directory/refresh", activeDirectoryHandler.Refresh)

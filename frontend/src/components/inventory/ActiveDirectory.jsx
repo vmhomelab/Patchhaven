@@ -25,6 +25,7 @@ import {
 import { LogonHint } from "../host/ActiveDirectoryInfo";
 import AdConnectionModal from "./AdConnectionModal";
 import AdGroupsModal from "./AdGroupsModal";
+import ExportButton from "./ExportButton";
 import {
 	Pager,
 	SearchBox,
@@ -146,6 +147,10 @@ const Computers = ({ status }) => {
 					/>
 					Show inactive accounts
 				</label>
+				<ExportButton
+					onExport={() => activeDirectoryAPI.exportCsv(filters)}
+					disabled={total === 0}
+				/>
 			</div>
 			<div className="flex-1 px-4 pb-4 min-h-0 overflow-x-auto">
 				{isLoading ? (
@@ -363,7 +368,15 @@ const ActiveDirectory = () => {
 					{data.last_success_at &&
 						`read ${formatRelativeTime(data.last_success_at)}`}
 				</p>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
+					<ExportButton
+						label="Export all computers"
+						title="Download every computer account, with and without agent, including inactive ones"
+						onExport={() =>
+							activeDirectoryAPI.exportCsv({ all: true, inactive: true })
+						}
+						disabled={data.computers === 0}
+					/>
 					{canManageHosts() && (
 						<button
 							type="button"

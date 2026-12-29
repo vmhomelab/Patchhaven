@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -42,6 +43,7 @@ func newADFixture(t *testing.T) (*patchScriptFixture, *adtest.Server, map[string
 	h := NewActiveDirectoryHandler(f.d, perms, store.NewAuditLogsStore(f.d), enc, activedirectory.New(enc), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	f.router.Get("/ad", h.Get)
 	f.router.Get("/ad/computers", h.ListComputers)
+	f.router.Get("/ad/export", h.ExportComputers)
 	f.router.Get("/ad/hosts/{hostId}", h.GetHost)
 	f.router.Put("/ad/hosts/{hostId}", h.SetHost)
 	f.router.Post("/ad/refresh", h.Refresh)
@@ -147,6 +149,23 @@ func TestActiveDirectoryComputers(t *testing.T) {
 		if got := adNames(f.want(http.StatusOK, "GET", "/ad/computers"+query, "viewer", nil)); got != want {
 			t.Errorf("%q lists %q, want %q", query, got, want)
 		}
+	}
+
+	export := func(query string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		f.router.ServeHTTP(w, httptest.NewRequest("GET", "/ad/export"+query, nil))
+		var got []string
+		for _, row := range readCSV(t, w.Body.String(), ',') {
+			got = append(got, row["Computer"]+":"+row["Agent"]+":"+row["Host"]+":"+row["Inactive"])
+		}
+		return strings.Join(got, " ")
+	}
+	if got := export("?limit=1"); got != "ALONE:no::no LAPTOP:no::no TWIN:not clear:ad-twin1, ad-twin2:no" {
+		t.Errorf("export = %q", got)
+	}
+	if got := export("?all=true&inactive=true"); got != "ALONE:no::no LAPTOP:no::no OFF:no::yes OLD:no::yes TWIN:not clear:ad-twin1, ad-twin2:no WEB:yes:ad-web:no" {
+		t.Errorf("full export = %q", got)
 	}
 }
 

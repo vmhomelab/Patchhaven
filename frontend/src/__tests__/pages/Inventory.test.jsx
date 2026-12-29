@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Inventory from "../../pages/Inventory";
 import InventoryHost from "../../pages/InventoryHost";
-import {
+import api, {
 	activeDirectoryAPI,
 	adminHostsAPI,
 	alertsAPI,
@@ -175,6 +175,7 @@ describe("Inventory hosts", () => {
 	let list;
 	beforeEach(() => {
 		vi.clearAllMocks();
+		auth.canExport = true;
 		auth.canManageHosts = true;
 		auth.canViewHosts = true;
 		localStorage.clear();
@@ -249,6 +250,35 @@ describe("Inventory hosts", () => {
 		).not.toBeInTheDocument();
 	});
 
+	it("exports the filtered hosts and a single host", async () => {
+		const exportHosts = vi
+			.spyOn(inventoryAPI, "exportHosts")
+			.mockResolvedValue();
+		renderPage("/inventory?tab=hosts");
+		const link = (
+			await screen.findAllByRole("link", { name: /srv-win-01/ })
+		)[1];
+		fireEvent.change(screen.getByLabelText("Operating system"), {
+			target: { value: "windows" },
+		});
+		await waitFor(() =>
+			expect(inventoryAPI.hosts.mock.lastCall[0]).toHaveProperty("platform"),
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Export CSV" }));
+		await waitFor(() =>
+			expect(exportHosts).toHaveBeenCalledWith({
+				platform: "windows",
+				sort: "name",
+				dir: "asc",
+			}),
+		);
+		fireEvent.click(link);
+		fireEvent.click(await screen.findByRole("button", { name: "Export host" }));
+		await waitFor(() =>
+			expect(exportHosts).toHaveBeenLastCalledWith({ host: "h1" }, "host"),
+		);
+	});
+
 	it("saves the notes and keeps a draft when the host is refreshed", async () => {
 		const update = vi
 			.spyOn(adminHostsAPI, "updateNotes")
@@ -313,6 +343,36 @@ describe("Inventory hosts", () => {
 		expect(screen.queryByRole("link", { name: "Hosts" })).toBeNull();
 		expect(inventoryAPI.hosts).not.toHaveBeenCalled();
 	});
+});
+
+describe("CSV download", () => {
+	beforeEach(() => vi.restoreAllMocks());
+	afterEach(() => vi.restoreAllMocks());
+	it.each([
+		["1,5", "semicolon"],
+		["1.5", undefined],
+	])(
+		"uses the separator that fits the number format %s",
+		async (number, separator) => {
+			vi.spyOn(Intl, "NumberFormat").mockImplementation(function () {
+				this.format = () => number;
+			});
+			URL.createObjectURL = vi.fn(() => "blob:x");
+			URL.revokeObjectURL = vi.fn();
+			const click = vi
+				.spyOn(HTMLAnchorElement.prototype, "click")
+				.mockImplementation(() => {});
+			const get = vi
+				.spyOn(api, "get")
+				.mockResolvedValue({ data: new Blob(["x"]) });
+			await inventoryAPI.exportHosts({ sort: "name" });
+			expect(get.mock.lastCall[0]).toBe("/inventory/hosts/export");
+			expect(get.mock.lastCall[1].params.separator).toBe(separator);
+			expect(click.mock.contexts[0].download).toMatch(
+				/^patchhaven-hosts-.*csv$/,
+			);
+		},
+	);
 });
 
 describe("formatInstallDate", () => {

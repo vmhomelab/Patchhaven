@@ -1,11 +1,14 @@
 package handler
 
 import (
-	"encoding/csv"
+	"cmp"
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/store"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -85,7 +88,7 @@ func (h *InventoryHandler) Hosts(w http.ResponseWriter, r *http.Request) {
 	f, sortKey, desc := inventoryQuery(r)
 	limit := min(parseIntQuery(r, "limit", 50), maxInventoryPageSize)
 	page := parseIntQuery(r, "page", 1)
-	hosts, total, err := h.inventory.Hosts(r.Context(), f.Search, f.Platform, sortKey, desc, limit, (page-1)*limit)
+	hosts, total, err := h.inventory.Hosts(r.Context(), f, sortKey, desc, limit, (page-1)*limit)
 	if err != nil {
 		Error(w, http.StatusInternalServerError, "Failed to load the hosts")
 		return
@@ -121,28 +124,76 @@ func (h *InventoryHandler) Export(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusInternalServerError, "Failed to load the inventory")
 		return
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="patchmon-inventory-`+time.Now().UTC().Format(time.DateOnly)+`.csv"`)
-	// Excel reads a CSV without a BOM in the system's ANSI code page.
-	_, _ = w.Write([]byte("\ufeff"))
-	c := csv.NewWriter(w)
-	_ = c.Write([]string{"Name", "Version", "Publisher", "Installed at", "Host", "Operating system", "Source", "Available version", "Needs update", "Security update"})
+	c := newCSVExport(w, r, "software", "Name", "Version", "Publisher", "Installed at (UTC)", "Host", "Operating system", "Source", "Available version", "Needs update", "Security update")
 	for _, it := range items {
-		row := []string{it.Name, it.Version, deref(it.Publisher), deref(installDate(it.InstalledAt)), it.HostName, it.OSType, deref(it.Repository), deref(it.AvailableVersion), yesNo(it.NeedsUpdate), yesNo(it.NeedsUpdate && it.IsSecurityUpdate)}
-		for i := range row {
-			row[i] = csvCell(row[i])
-		}
-		_ = c.Write(row)
+		installed := csvTime(it.InstalledAt)
+		// The host recorded no time of day.
+		installed = strings.TrimSuffix(installed, " 00:00:00")
+		c.row(it.Name, it.Version, deref(it.Publisher), installed, it.HostName, it.OSType, deref(it.Repository), deref(it.AvailableVersion), yesNo(it.NeedsUpdate), yesNo(it.NeedsUpdate && it.IsSecurityUpdate))
 	}
-	c.Flush()
+	c.w.Flush()
 }
 
-// csvCell stops a spreadsheet from running a value that a host reported as a formula.
-func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
-		return "'" + s
+// ExportHosts handles GET /inventory/hosts/export and returns every match as CSV, or with
+// host=<id> that host only.
+func (h *InventoryHandler) ExportHosts(w http.ResponseWriter, r *http.Request) {
+	f, sortKey, desc := inventoryQuery(r)
+	hosts, _, err := h.inventory.Hosts(r.Context(), f, sortKey, desc, 0, 0)
+	if err != nil {
+		Error(w, http.StatusInternalServerError, "Failed to load the hosts")
+		return
 	}
-	return s
+	c := newCSVExport(w, r, "hosts", "Host", "Hostname", "Operating system", "Version", "Architecture", "Kernel", "Running since (UTC)", "CPU", "CPU cores", "RAM (GiB)", "Swap (GiB)",
+		"IP", "MAC", "Gateway", "DNS servers", "Network interfaces", "Disks", "Host groups", "Programs", "Programs with updates", "Notes", "Last report (UTC)")
+	for _, it := range hosts {
+		cores, lastReport := "", ""
+		if it.CPUCores != nil {
+			cores = strconv.Itoa(int(*it.CPUCores))
+		}
+		if it.Status != "pending" {
+			lastReport = csvTime(it.LastUpdate)
+		}
+		var dns []string
+		_ = json.Unmarshal(it.DNSServers, &dns)
+		c.row(it.Name, deref(it.Hostname), it.OSType, it.OSVersion, deref(it.Architecture), deref(it.Kernel), csvTime(pgtype.Timestamp{Time: it.BootTime.Time, Valid: it.BootTime.Valid}), deref(it.CPUModel), cores, c.number(it.RAMInstalled), c.number(it.Swap),
+			deref(it.IP), deref(it.MAC), deref(it.Gateway), strings.Join(dns, ", "), interfacesText(it.Interfaces), c.disksText(it.Disks), it.Groups,
+			strconv.FormatInt(it.Programs, 10), strconv.FormatInt(it.Outdated, 10), deref(it.Notes), lastReport)
+	}
+	c.w.Flush()
+}
+
+func interfacesText(raw []byte) string {
+	var interfaces []models.NetworkInterface
+	_ = json.Unmarshal(raw, &interfaces)
+	out := make([]string, len(interfaces))
+	for i, n := range interfaces {
+		parts := []string{n.Name + ":"}
+		if n.MACAddress != "" {
+			parts = append(parts, n.MACAddress)
+		}
+		for _, a := range n.Addresses {
+			parts = append(parts, a.Address+a.Netmask)
+		}
+		out[i] = strings.Join(parts, " ")
+	}
+	return strings.Join(out, " | ")
+}
+
+func (c *csvExport) disksText(raw []byte) string {
+	disks := models.ParseDiskDetails(raw)
+	out := make([]string, len(disks))
+	for i, d := range disks {
+		size := d.Size
+		if d.TotalBytes > 0 {
+			gb := float64(d.TotalBytes) / (1 << 30)
+			size = c.number(&gb) + " GB"
+		}
+		out[i] = cmp.Or(d.MountPoint, d.Name) + " " + size
+		if used, ok := d.Usage(); ok {
+			out[i] += " (" + c.number(&used) + "% used)"
+		}
+	}
+	return strings.Join(out, " | ")
 }
 
 // installDate returns only the day where the host recorded no time of day, so that the
@@ -164,11 +215,4 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-func yesNo(b bool) string {
-	if b {
-		return "yes"
-	}
-	return "no"
 }

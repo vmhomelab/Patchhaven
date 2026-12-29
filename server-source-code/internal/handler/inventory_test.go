@@ -88,7 +88,7 @@ func TestInventory(t *testing.T) {
 	if err != nil || len(rows) != 4 {
 		t.Fatalf("export = %v, %v", rows, err)
 	}
-	if rows[1][3] != "2025-03-04" || rows[2][3] != "2025-01-02T03:04:05Z" {
+	if rows[1][3] != "2025-03-04" || rows[2][3] != "2025-01-02 03:04:05" {
 		t.Errorf("dates = %q, %q", rows[1][3], rows[2][3])
 	}
 	if !strings.HasPrefix(rows[3][0], "'=") {
@@ -165,4 +165,51 @@ func TestInventoryHosts(t *testing.T) {
 	if _, items, _ := list(url.Values{"search": {"deb" + sfx}}); items[0]["mac_address"] != "aa:bb:cc:00:00:05" {
 		t.Errorf("deb = %v", items[0])
 	}
+
+	exec(`UPDATE hosts SET notes = '=1+1; Büro', swap_size = 1.5, dns_servers = '["10.0.0.1","10.0.0.2"]', status = 'active', last_update = '2025-01-02 03:04:05', boot_time = '2025-01-01 02:00:00+01',
+		disk_details = '[{"name":"/dev/sda1","mountpoint":"/","size":"x","totalBytes":10737418240,"usedPercent":48.5}]' WHERE id = $1`, "deb"+sfx)
+	exec(`INSERT INTO host_groups (id, name, updated_at) VALUES ($1, $1, NOW())`, "Web"+sfx)
+	exec(`INSERT INTO host_group_memberships (id, host_id, host_group_id) VALUES ($1, $1, $2)`, "deb"+sfx, "Web"+sfx)
+	exec(`UPDATE hosts SET status = 'pending' WHERE id = $1`, "new"+sfx)
+	export := func(query string, comma rune) []map[string]string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		h.ExportHosts(w, httptest.NewRequest("GET", "/inventory/hosts/export?"+query, nil))
+		return readCSV(t, w.Body.String(), comma)
+	}
+	if rows := export("search="+sfx+"&limit=1", ','); len(rows) != 4 || rows[0]["RAM (GiB)"] != "8.00" || rows[1]["Last report (UTC)"] != "" {
+		t.Errorf("export = %v", rows)
+	}
+	rows := export("separator=semicolon&host=deb"+sfx, ';')
+	if len(rows) != 1 {
+		t.Fatalf("export of one host = %v", rows)
+	}
+	for column, want := range map[string]string{
+		"Host": "deb" + sfx, "RAM (GiB)": "8,00", "Swap (GiB)": "1,50", "DNS servers": "10.0.0.1, 10.0.0.2", "Disks": "/ 10,00 GB (48,50% used)",
+		"Network interfaces": "docker0: 02:42:00:00:00:01 172.17.0.1 | eth0: aa:bb:cc:00:00:05 10.0.0.5",
+		"Host groups":        "Web" + sfx, "Notes": "'=1+1; Büro", "Last report (UTC)": "2025-01-02 03:04:05", "Running since (UTC)": "2025-01-01 01:00:00",
+	} {
+		if rows[0][column] != want {
+			t.Errorf("%s = %q, want %q", column, rows[0][column], want)
+		}
+	}
+}
+
+func readCSV(t *testing.T, body string, comma rune) []map[string]string {
+	t.Helper()
+	text, ok := strings.CutPrefix(body, "\ufeff")
+	reader := csv.NewReader(strings.NewReader(text))
+	reader.Comma = comma
+	records, err := reader.ReadAll()
+	if err != nil || !ok || len(records) == 0 {
+		t.Fatalf("csv = %q, %v", body, err)
+	}
+	rows := make([]map[string]string, len(records)-1)
+	for i, record := range records[1:] {
+		rows[i] = map[string]string{}
+		for j, cell := range record {
+			rows[i][records[0][j]] = cell
+		}
+	}
+	return rows
 }
