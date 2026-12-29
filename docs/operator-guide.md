@@ -52,6 +52,43 @@ The services communicate over an isolated internal Docker network (`patchmon-int
 
 ---
 
+<a id="outbound-connections"></a>
+
+### Connections the Server Opens
+
+Agents and browsers connect to the Patchhaven server. The server itself opens the connections below. If a firewall limits outbound traffic, allow the ones you need.
+
+These are used without any setup. The server works without them:
+
+| Host | Port | When | Without it |
+|---|---|---|---|
+| `hub.docker.com` | 443 | Once a day, and when someone opens a page that shows the newest version | No notice of new Patchhaven versions |
+| `endoflife.date` | 443 | At startup and once a day | The dates for the [end of support](admin-guide.md#os-support) come from the copy in the image |
+| `osv-vulnerabilities.storage.googleapis.com` | 443 | One minute after startup and daily at 05:30 | The [vulnerability list](admin-guide.md#vulnerabilities) stays empty or keeps its last state |
+| `api.msrc.microsoft.com` | 443 | The same, for Windows hosts | The same, for Windows hosts |
+
+The server downloads public lists from these hosts and compares them itself. It does not send names, addresses or packages of your hosts. The vulnerability lists it asks for only show which operating systems you use. **Check daily** on the **Vulnerabilities** page switches the vulnerability check off.
+
+These are only used once you set up the feature:
+
+| Feature | The server connects to | Port |
+|---|---|---|
+| [Snapshots and rollback](admin-guide.md#vm-snapshots) | Proxmox VE | 8006 |
+| | vCenter or ESXi host | 443 |
+| | `api.contabo.com` and `auth.contabo.com` | 443 |
+| [VM console](admin-guide.md#vm-console) | Proxmox VE | 8006 |
+| | vCenter, and also every ESXi host | 443 |
+| | A VNC server, such as that of a VPS at Contabo | As entered, often 5900 |
+| [PRTG](admin-guide.md#prtg-pause) | Your PRTG server, only over HTTPS | 443, or as entered |
+| [Active Directory](admin-guide.md#active-directory) | One domain controller, over LDAPS, every hour | 636, or as entered |
+| [Home Assistant](api-integrations-guide.md#home-assistant) | Your MQTT broker | 1883, or 8883 with TLS |
+| [AI terminal assistant](admin-guide.md#ai-terminal-assistant) | The chosen provider, or your local model | 443, or as entered |
+| Sign-in and notifications | Your OIDC provider, Discord, mail server, webhooks and so on | As entered |
+
+Prometheus works the other way round: it connects to Patchhaven, through the reverse proxy like a browser. See [Prometheus and Grafana](api-integrations-guide.md#prometheus-and-grafana).
+
+---
+
 ### Quick Start
 
 #### 1. Run the setup script
@@ -161,9 +198,21 @@ services:
   server:
     image: vmhomelabde/patchhaven-server:latest
     restart: unless-stopped
+    # Stable identity for the agent presence registry. Without this the server
+    # identifies itself by the container hostname, which Docker derives from the
+    # container ID, so upgrading with `up -d` recreates the container and the
+    # new process cannot recognise the presence records the old one left behind.
+    # This name must also be unique per server process. The stack below ships
+    # its own Redis, so separate installs cannot collide; if you instead point
+    # several servers at one shared Redis, give each a distinct POD_ID.
+    hostname: patchmon-server
     env_file: .env
     environment:
+      # guacd runs in this container's network namespace (see the guacd service).
       GUACD_ADDRESS: "127.0.0.1:4822"
+    # Lets the server reach services on the Docker host, such as a local AI model.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${PORT:-3000}:${PORT:-3000}"
     networks:
@@ -173,6 +222,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   database:
     image: postgres:17-alpine
@@ -187,6 +241,11 @@ services:
       interval: 3s
       timeout: 5s
       retries: 7
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   redis:
     image: redis:7-alpine
@@ -202,14 +261,22 @@ services:
       interval: 3s
       timeout: 5s
       retries: 7
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   guacd:
     image: guacamole/guacd:1.6.0
     restart: unless-stopped
+    # Shares the server's network namespace: the server hands guacd a per-session
+    # port on 127.0.0.1, which guacd cannot reach from a network of its own.
     network_mode: "service:server"
     depends_on:
       server:
         condition: service_started
+    # Exits when the server's namespace goes away, so the restart policy re-joins the new one.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -221,12 +288,23 @@ services:
     tmpfs:
       - /tmp:size=64m
       - /home/guacd:size=16m,uid=1000,gid=1000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: '1.0'
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 4822 && ls /sys/class/net | grep -q '^eth' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres_data:
@@ -274,6 +352,43 @@ docker compose up -d
 ```
 
 This pulls the latest image, recreates the `server` container, and runs any new database migrations automatically on startup. Your data is preserved in the named volumes.
+
+#### Backing up before an update
+
+New versions change the database, and there is no way back to an older image afterwards. Save the database and the `.env` first. The `.env` holds the key for the [saved passwords and API keys](#14-encryption-keys), so a backup of the database alone is not enough.
+
+```bash
+docker compose exec -T database sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > patchhaven-$(date +%F).sql
+cp .env env-backup-$(date +%F)
+```
+
+#### Which features need new agents
+
+Most features only need the new server image: snapshots, rollback, console, PRTG, Active Directory, Home Assistant, Prometheus, the end of support, and updating containers together with a patch run. Features that do something on the host itself, such as scripts, exclusions, the service check and container updates, need agents of the same release. With **Settings → Agent Updates**, agents update themselves.
+
+<a id="moving-from-patchmon"></a>
+
+#### Moving from PatchMon to Patchhaven
+
+Patchhaven continues PatchMon. File names, the compose name `patchmon`, the environment variables and the agents (`patchmon-agent`) are unchanged, so an existing installation can be taken over with its data, or left aside for a fresh start. Decide first, because a mixture of both does not start.
+
+**Keep the data**
+
+This works for PatchMon up to 2.1.8. A version released after that may have changed its database in its own way.
+
+1. Make a [backup](#backing-up-before-an-update) of the database and the `.env`.
+2. Stay in the same folder, or copy the old `.env` into the new one. `POSTGRES_PASSWORD` must stay the same because the old database was created with it, and `AI_ENCRYPTION_KEY` and `SESSION_SECRET` because the saved secrets are encrypted with them.
+3. Replace the `docker-compose.yml` with the [current one](https://github.com/vmhomelab/Patchhaven/blob/main/docker/docker-compose.yml), or change only the image to `vmhomelabde/patchhaven-server:latest`. Keep `name: patchmon`. Compose puts this name in front of the volumes, so the server only finds the old database with it. If your old installation used another name, keep that one. `docker volume ls` shows it as the part before `_postgres_data`.
+4. Run `docker compose pull` and `docker compose up -d`. The server updates the database when it starts. Hosts, users and history stay, and you sign in as before.
+
+**Start fresh**
+
+1. Stop the old installation in its folder with `docker compose down`. Its volumes stay as they are.
+2. Use a new folder with a new `.env`, and change the first setting in the `docker-compose.yml` to `name: patchhaven`. The new installation then gets its own, empty volumes.
+3. Start it, and open it in a private window if you see [the login page instead of the wizard](#login-page-instead-of-the-wizard).
+4. Add your hosts again and run the new install command on each of them, because the new server does not know the old agents. The old server must be stopped by then, because the command changes nothing on a host whose agent still reaches its server.
+
+> **The usual mistake:** a new `.env` with the old compose name. The server then finds the old database, but has the wrong password for it. See [Server fails to start: wrong database password](#wrong-database-password).
 
 #### Pinning to a specific version
 
@@ -427,13 +542,11 @@ The `agent_files` and `branding_assets` volumes from 1.4.2 are no longer used. O
 
 #### Why the newest version can take a day to appear
 
-Publishing a release and announcing it to running instances are two separate steps.
+The server looks once a day for the newest version of `vmhomelabde/patchhaven-server` on Docker Hub and then raises the `server_update` alert. Only released versions such as `2.2.18` count, not the `dev` tag. So the alert can come up to a day after the release. **Settings → Server Version** looks when you open it, with an answer that is at most 10 minutes old.
 
-Your instance checks for a newer server version once a day, and that check reads a value we only update after a release has been through our phased rollout. So for roughly the first 24 hours after a new version appears on GitHub, it is normal for Patchhaven to keep showing an older version as the latest available, and for the `server_update` alert not to have fired yet. Nothing is wrong with your install. It will pick the new version up on a following daily check.
+Without access to `hub.docker.com` the server cannot tell you about new versions. You can still update at any time.
 
-The delay is deliberate. Releasing in phases means a version is running in the wild for a while before every instance is told about it, so any problem is caught before the whole community is prompted to upgrade.
-
-If you would rather not wait, pull the new image whenever you like. The version check only controls the notification, never your ability to upgrade.
+If you would rather not wait, pull the new image whenever you like.
 
 ---
 
@@ -443,7 +556,7 @@ Patchhaven listens on port `3000` inside the container, mapped to port `3000` on
 
 When deploying behind a reverse proxy, ensure:
 
-- WebSocket connections are proxied correctly. Patchhaven uses WebSockets for agent communication, SSH terminal, and RDP sessions.
+- WebSocket connections are proxied correctly. Patchhaven uses WebSockets for agent communication, the SSH terminal, RDP sessions, the VM console and the live log of patch runs.
 - The `X-Forwarded-For`, `X-Forwarded-Proto`, and `Host` headers are forwarded so Patchhaven can construct correct URLs
 
 If you use Nginx Proxy Manager, enable "Websockets Support" on the proxy host entry.
@@ -465,6 +578,34 @@ docker compose logs database
 ```
 
 Verify that `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` in your `.env` are set and consistent.
+
+<a id="wrong-database-password"></a>
+
+#### Server fails to start: wrong database password
+
+The server restarts again and again, and its log says:
+
+```
+[fatal] startup: database: ... FATAL: password authentication failed for user "patchmon_user" (SQLSTATE 28P01)
+```
+
+PostgreSQL uses `POSTGRES_PASSWORD` only once, when it creates the database. If the `.env` gets a new password later, for example because it was created again next to an existing `patchmon_postgres_data` volume, the database keeps the old one.
+
+`guacd` stops as well, because it shares the network of the `server` container. `docker compose up -d` may then only show an error about `guacd`, such as `lstat /proc/.../ns/net: no such file or directory` or `cannot join network namespace of container`. That is not the cause. Look at `docker compose logs server`.
+
+Choose one of these:
+
+- **You still have the old `.env`:** put it back. This is the best way, because the old `AI_ENCRYPTION_KEY` also comes back with it.
+- **You want to keep the data, but the old `.env` is gone:** give the database the password from the new `.env`:
+
+  ```bash
+  docker compose exec database sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ALTER USER \"$POSTGRES_USER\" PASSWORD '"'"'$POSTGRES_PASSWORD'"'"'"'
+  ```
+
+  Secrets saved in Patchhaven cannot be read without the old key and must be [entered again](#14-encryption-keys).
+- **You do not need the old data:** use another compose name, see [Moving from PatchMon to Patchhaven](#moving-from-patchmon), or delete the data as described in [Resetting to a clean state](#resetting-to-a-clean-state).
+
+Then run `docker compose up -d` again, so that `guacd` starts too. If it still reports the error, wait until `docker compose ps` shows the server as healthy and repeat the command.
 
 #### Server fails to start: Redis connection refused
 
@@ -508,6 +649,8 @@ docker compose logs --tail=100 server
 docker compose down -v
 docker compose up -d
 ```
+
+If the browser then shows the login page instead of the setup wizard, see [Login page instead of the wizard](#login-page-instead-of-the-wizard).
 
 #### Port 3000 already in use
 
@@ -929,7 +1072,7 @@ helm upgrade patchmon oci://ghcr.io/ruthlessbeat200/charts/patchmon \
 
 Check the [chart releases page](https://github.com/RuTHlessBEat200/PatchMon-helm/releases) and the [Patchhaven commits](https://github.com/vmhomelab/Patchhaven/commits/main) before upgrading.
 
-> **Note:** For about the first 24 hours after a release is published, Patchhaven may still report an older version as the latest available. That is expected and is part of our phased rollout. See [Why the newest version can take a day to appear](#why-the-newest-version-can-take-a-day-to-appear) in the Docker chapter.
+> **Note:** The alert about a new version can come up to a day after the release. See [Why the newest version can take a day to appear](#why-the-newest-version-can-take-a-day-to-appear) in the Docker chapter.
 
 ---
 
@@ -1599,6 +1742,8 @@ When you first wire up a proxy, test these five endpoints from a browser or agen
 | `/api/v1/vm-console` | Browser console of a VM | Short-lived ticket in `?ticket=...` |
 | `/api/v1/patching/runs/{id}/stream` | Patch-run live log UI | JWT cookie / bearer |
 
+Prometheus reads `/api/v1/prometheus/metrics` with an ordinary HTTPS request, so it needs nothing special from the proxy. If you limit its key with **Allowed IP Addresses**, Patchhaven must see the [real client IP](#real-client-ip-which-proxies-patchhaven-trusts). Otherwise it compares the address of the proxy.
+
 If your agents show as "connecting" and then drop every few minutes, the read timeout is almost certainly too short.
 
 ---
@@ -2132,6 +2277,20 @@ The first-time wizard is complete. The next time you open Patchhaven, you'll see
 
 The server already has at least one admin account. The wizard only runs while the database is empty. Log in with the existing admin credentials instead.
 
+<a id="login-page-instead-of-the-wizard"></a>
+
+#### The login page appears instead of the wizard
+
+This happens after you started again with an empty database under the same address. The browser has remembered that the setup was already done, and does not ask the server again.
+
+Open Patchhaven in a private window, or delete the site data of this address in the browser. To delete only this entry, open the browser's developer tools (F12), enter this in the console and reload the page:
+
+```js
+localStorage.removeItem("patchmon_setup_complete")
+```
+
+If the login page still appears, the server has an admin account, so the database is not empty. With OIDC and automatic user creation, the login page is correct: the first person to sign in becomes the admin.
+
 #### "Password does not meet the password policy"
 
 One or more of the password rules isn't satisfied. Re-read the checklist under the password field. Every box that isn't ticked is a failing rule.
@@ -2652,6 +2811,8 @@ Accepted suffixes: `b`, `kb`, `mb`, `gb`. Examples: `10mb`, `512kb`.
 |----------|---------|----------|-------------|
 | `TZ` | `UTC` | No | IANA timezone name used for timestamps in server logs and scheduled operations. If `TZ` is not set, the server also checks `TIMEZONE` before falling back to `UTC`. All timestamps stored in the database remain in UTC regardless of this setting. |
 
+[Recurring patch schedules](admin-guide.md#recurring-patch-schedules) and [automatic container updates](admin-guide.md#automatic-container-updates) start by this timezone, so check it before you create one.
+
 **Common values:**
 
 ```bash
@@ -2668,17 +2829,25 @@ TZ=Asia/Tokyo
 
 ### 14. Encryption Keys
 
-Patchhaven encrypts sensitive values at rest: AI provider credentials, bootstrap enrolment tokens, OIDC client secrets, notification destination secrets. The encryption key is resolved from the first non-empty value in this list:
+Patchhaven encrypts these values in the database:
+
+- AI provider credentials, OIDC and Discord client secrets, notification destination secrets, bootstrap enrolment tokens
+- The access data for Proxmox VE, vSphere and Contabo, and VNC passwords
+- The PRTG API key
+- The password of the Active Directory account
+- The password for the MQTT broker (Home Assistant)
+
+The encryption key is resolved from the first non-empty value in this list:
 
 1. `AI_ENCRYPTION_KEY`
 2. `SESSION_SECRET`
 3. Derived from `DATABASE_URL` (fallback; **not recommended for production**)
 
-If you rotate this value, every encrypted secret in the database becomes unreadable. Set it once at install time and treat it with the same care as `JWT_SECRET`.
+If you rotate this value, every encrypted secret in the database becomes unreadable, and you have to enter it again in Patchhaven. Set it once at install time and treat it with the same care as `JWT_SECRET`.
 
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
-| `AI_ENCRYPTION_KEY` | _(none)_ | Recommended | 32+ byte random secret used to encrypt AI provider keys, bootstrap tokens, OIDC client secrets, and notification destination credentials. Configure via `.env` only (not editable from the Settings UI). |
+| `AI_ENCRYPTION_KEY` | _(none)_ | Recommended | 32+ byte random secret used to encrypt the values listed above. Configure via `.env` only (not editable from the Settings UI). |
 | `SESSION_SECRET` | _(none)_ | No | Fallback encryption key used if `AI_ENCRYPTION_KEY` is not set. Exists for backward compatibility with early 1.x installs; prefer `AI_ENCRYPTION_KEY` for new deployments. |
 
 **Generating a secure value:**
@@ -3168,7 +3337,7 @@ Every sign-in completed this way is recorded:
   ```
 
 - a `sso_fallback_login` notification event, which you can route to an alert channel like any other event (see the admin guide).
-- a row in the `audit_logs` table with event `sso_fallback_login`. An account that gives the correct password but is refused by the fallback (not a superadmin, or a superadmin without two-factor authentication) is recorded there too, as a failed `sso_fallback_refused` row.
+- a row in the `audit_logs` table, which you can read under [Settings → Audit Log](admin-guide.md#audit-log), with event `sso_fallback_login`. An account that gives the correct password but is refused by the fallback (not a superadmin, or a superadmin without two-factor authentication) is recorded there too, as a failed `sso_fallback_refused` row.
 
 > **Trade-off:** anyone who can make your identity provider unreachable from the Patchhaven server, for example by disrupting DNS or the network path between them, can bring password login back for superadmin accounts. They would still need a superadmin's password and second factor. Only turn this on if that risk is acceptable for your deployment, and route the `sso_fallback_login` event to a channel someone watches.
 
@@ -3479,7 +3648,7 @@ Before you start in Entra, grab the callback URL Patchhaven will use. You'll pas
    ```
 4. Copy it. You'll need this in the next step.
 
-> **Note:** This field is read-only and is derived from the Patchhaven server URL setting. If it looks wrong (e.g. `http://localhost:3000` when you're running in production), fix your **Server URL** in Settings → General first.
+> **Note:** This field is read-only and is derived from the Patchhaven server URL setting. If it looks wrong (e.g. `http://localhost:3000` when you're running in production), fix it under **Settings → Server URL** first.
 
 ---
 
@@ -3711,7 +3880,7 @@ The redirect URI in Entra does not match the callback URL Patchhaven is sending.
 - Path is `/api/v1/auth/oidc/callback` with **no** trailing slash
 - There are no hidden whitespace characters (paste into a plain editor to check)
 
-If you're behind a reverse proxy and Patchhaven is generating the wrong callback URL, fix the **Server URL** in **Settings → General** first. Do not use the "Redirect URI (optional override)" field unless you really know the proxy is presenting a different public URL.
+If you're behind a reverse proxy and Patchhaven is generating the wrong callback URL, fix it under **Settings → Server URL** first. Do not use the "Redirect URI (optional override)" field unless you really know the proxy is presenting a different public URL.
 
 #### `AADSTS70011: The provided value for scope ... is not valid`
 
@@ -3978,7 +4147,7 @@ Symptoms: `curl: (60) SSL certificate problem` on Linux, or `Could not establish
   - RHEL/Rocky/Fedora: copy the CA into `/etc/pki/ca-trust/source/anchors/` and run `update-ca-trust`.
   - Alpine: `apk add ca-certificates`, then copy and `update-ca-certificates`.
   - Windows: import the CA into **Local Computer → Trusted Root Certification Authorities** via `certlm.msc`.
-- **Quick bypass (lab only)**: in the Patchhaven web UI, go to **Settings → Server → Ignore SSL self-signed** and toggle it on. The server will then serve install scripts with `curl -sSk` and inject `skip_ssl_verify: true` into the generated `config.yml`. **Self-signed certificate (SSL bypass)** on Step 3 of the wizard does the same for a single host.
+- **Quick bypass (lab only)**: in the Patchhaven web UI, go to **Settings → Server URL** and switch on **Ignore SSL Self-Signed Certificates**. The server will then serve install scripts with `curl -sSk` and inject `skip_ssl_verify: true` into the generated `config.yml`. **Self-signed certificate (SSL bypass)** on Step 3 of the wizard does the same for a single host.
 
 > Do not use `skip_ssl_verify` in production. It disables TLS verification entirely and exposes the agent to man-in-the-middle attacks. See the [Agent Configuration Reference](#agent-config-yml-reference) for more on `skip_ssl_verify`.
 
@@ -5548,7 +5717,7 @@ curl -s https://patchmon.example.com/api/v1/hosts/remove | sudo SILENT=1 sh
 curl -s https://patchmon.example.com/api/v1/hosts/remove | sudo REMOVE_BACKUPS=1 SILENT=1 sh
 ```
 
-> If your Patchhaven server uses a self-signed certificate and the target host does not trust it, the server automatically serves the script with `-sk` (insecure) baked in when `Settings → Server → Ignore SSL self-signed` is enabled. If it is not, add `-k` to the initial `curl` yourself: `curl -sk https://patchmon.example.com/api/v1/hosts/remove | sudo sh`.
+> If your Patchhaven server uses a self-signed certificate and the target host does not trust it, the server automatically serves the script with `-sk` (insecure) baked in when **Ignore SSL Self-Signed Certificates** is on under **Settings → Server URL**. If it is not, add `-k` to the initial `curl` yourself: `curl -sk https://patchmon.example.com/api/v1/hosts/remove | sudo sh`.
 
 #### Windows (elevated PowerShell)
 
@@ -6779,11 +6948,11 @@ Check the values of your `.env` without leaking secrets:
 grep -v '^#' .env | grep '=' | cut -d= -f1 | sort
 ```
 
-Check what the server sees at runtime (Settings UI → Server tab):
+Check what the server sees at runtime (Settings UI → Environment):
 
 - Log into Patchhaven as a superadmin.
-- Navigate to **Settings → Server**.
-- The "Effective value" column shows the resolved value (env → database → default) and "Source" tells you which layer won.
+- Navigate to **Settings → Environment**.
+- The "Value" column shows the resolved value (env → database → default) and "Source" tells you which layer won.
 - "Conflict" flags any setting defined in both `.env` and the database. The env always wins, but it is worth resolving.
 
 ### 1. Container Won't Start / Crashes on Boot
@@ -6809,6 +6978,7 @@ Look at the first 30 lines. The crash cause is almost always logged right there.
 | `config: JWT_SECRET is required` | `JWT_SECRET` is missing | Generate one: `openssl rand -base64 48`. Add to `.env`. |
 | `migrations failed: ...` | Database migration error at boot | See **Database Migration Errors** below. |
 | `database: ...: connect: connection refused` | Postgres is not yet healthy or `DATABASE_URL` hostname is wrong | `docker compose ps database` and ensure it shows `healthy`. The hostname in `DATABASE_URL` must match the service name in `docker-compose.yml` (`database`, not `localhost`). |
+| `password authentication failed for user ... (SQLSTATE 28P01)` | The `.env` has a new `POSTGRES_PASSWORD`, but the database volume is older. An error about `guacd` and `ns/net` follows from this. | See [Server fails to start: wrong database password](#wrong-database-password). |
 | `redis: ... NOAUTH Authentication required` | Server is connecting to Redis without a password but Redis has one set | Set `REDIS_PASSWORD` to the same value as the one passed to `redis-server --requirepass` in `docker-compose.yml`. Both are read from the same `.env`. |
 | `encryption init failed` | Bootstrap tokens / OIDC secrets will not work. Set at least one of `DATABASE_URL`, `SESSION_SECRET`, or `AI_ENCRYPTION_KEY`. | Set `SESSION_SECRET` in `.env` (32+ characters, random). |
 
@@ -6983,7 +7153,7 @@ docker compose restart server
 
 #### Alternative: Settings UI
 
-You can also set `CORS_ORIGIN` in **Settings → Server → CORS_ORIGIN** via the UI. If both the env var and the UI value are set, the env wins and the Settings UI shows a "Conflict" flag. Pick one source of truth. The UI refuses values that are not origins, such as a bare hostname without `https://`.
+You can also set `CORS_ORIGIN` under **Settings → Environment** in the UI. If both the env var and the UI value are set, the env wins and the Settings UI shows a "Conflict" flag. Pick one source of truth. The UI refuses values that are not origins, such as a bare hostname without `https://`.
 
 ### 4. Agent Can't Connect Over WebSocket
 

@@ -830,6 +830,8 @@ Each volume has a bar with its free and total space. The bar turns yellow in the
 
 Read-only volumes, such as CD-ROMs, show their size and a **Read-only** badge instead of a bar and never raise an alert.
 
+The **Disk** column on the **Hosts** page shows the fullest volume of each host. Click its heading to sort the hosts by it. The numbers are as old as the host's last update.
+
 <a id="os-support"></a>
 
 #### Operating system support
@@ -842,8 +844,6 @@ Below the operating system, the host page and the host's page in the inventory s
 - **No date**: rolling releases such as Arch Linux, and systems the data does not cover, such as Univention Corporate Server, pfSense and Raspberry Pi OS, show nothing and raise no alert.
 
 The dates come from [endoflife.date](https://endoflife.date). The server has a copy built in and looks for newer dates once a day, which needs outbound HTTPS to `endoflife.date`. It asks for all systems it knows, so the requests say nothing about your hosts. Without access it keeps using the built-in copy.
-
-The **Disk** column on the **Hosts** page shows the fullest volume of each host. Click its heading to sort the hosts by it. The numbers are as old as the host's last update.
 
 ### Agent Activity
 
@@ -1063,6 +1063,10 @@ Quick reference for the most-asked "how do I…" questions:
 | See what the agent is doing right now | **Agent Activity** tab |
 | Change which host groups the host is in | **Host Info** tab → **Host Groups** field (or the Hosts table inline edit) |
 | Turn Docker monitoring on / off | **Integrations** tab → **Docker** toggle, then **Apply** in header |
+| See until when the operating system gets security updates | **Host Info** tab, below the operating system, see [Operating system support](#os-support) |
+| See the open CVEs of the host | **Vulnerabilities** tab, see [Vulnerabilities](#vulnerabilities) |
+| Go back to the state before patching | **Snapshots** tab → **Roll back**, see [Rollback](#vm-rollback) |
+| Write down something about the host | **Notes** tab, or its page under **Inventory → Hosts** |
 | Run CIS scans | **Integrations** tab → **Compliance** selector → **Enabled** or **On-Demand** |
 | Re-copy the install command | **Deploy Agent** (key icon) → **Quick Install** |
 | Rotate the API key | **Deploy Agent** → **API Credentials** → **Regenerate** |
@@ -1219,6 +1223,7 @@ Groups are a **selector** across the product. Wherever a workflow asks "which ho
 - Choosing a host group expands the target to every current member at the time the run is queued.
 - Patch policies can be assigned to a host group, so a host added to the group automatically picks up that policy. The policy decides when a run someone triggers on that host actually executes; it does not start runs on its own.
 - [Recurring schedules](#recurring-patch-schedules) do start runs, for every host that is in the group at that time. [Package exclusions](#package-exclusions) can apply to a group too.
+- Groups can also come from the organizational units of your domain: see [Active Directory](#active-directory-groups). A host is only added to such a group once, so you can change its groups by hand afterwards.
 
 For the full patching flow, see the Patching chapter.
 
@@ -2145,6 +2150,7 @@ The first step you see also offers, where it applies:
 
 - [Scripts before and after patching](#patch-scripts), if any exist and your role has `can_run_scripts`.
 - A [snapshot of the VM before patching](#vm-snapshots), once a connection to Proxmox VE, vSphere or Contabo is set up.
+- **Update the containers too**, if an update is known for a container on one of the hosts and your role has `can_manage_docker`. See [Patching a Host and Its Containers](#patching-a-host-and-its-containers).
 - **Update these packages anyway**, if you selected [excluded packages](#package-exclusions). For **Patch all** it only says that excluded packages are left out.
 
 When you approve an existing run, these choices are not offered. The run keeps what was chosen when it was created.
@@ -2578,7 +2584,7 @@ Create a `Delayed 30min` policy with `patch_delay_type=delayed`, `delay_minutes=
 
 ## Chapter 11: Schedules, Exclusions, Scripts, and Snapshots
 
-This chapter covers what turns single patch runs into regular maintenance: schedules that start runs by themselves, exclusions that hold packages back, scripts and VM snapshots before the installation, and the check that services run again afterwards.
+This chapter covers what turns single patch runs into regular maintenance: schedules that start runs by themselves, exclusions that hold packages back, scripts and VM snapshots before the installation, the rollback to a snapshot, paused sensors in PRTG, and the check that services run again afterwards.
 
 ### Overview
 
@@ -2602,9 +2608,10 @@ A run that uses all of them goes through these steps:
 4. The agent notes which services run, then runs the script before patching.
 5. The agent installs the updates, without the excluded packages.
 6. The agent runs the script after patching, then checks the services.
-7. If the schedule allows it and the host needs it, the host restarts. The agent checks the services again after the restart.
-8. Patchhaven resumes the sensors in PRTG.
-9. Patchhaven deletes the snapshot when its time is up.
+7. If the run includes the [containers of the host](#patching-a-host-and-its-containers) and the packages did not fail, Patchhaven updates the containers with a known update.
+8. If the schedule allows it and the host needs it, the host restarts. The agent checks the services again after the restart.
+9. Patchhaven resumes the sensors in PRTG.
+10. Patchhaven deletes the snapshot when its time is up.
 
 A service that your script before patching stops is reported as missing unless the script after patching starts it again.
 
@@ -2613,9 +2620,10 @@ A service that your script before patching stops is reported as missing unless t
 1. Under **Settings → Environment**, check that `TIMEZONE` is right. Schedules use this timezone.
 2. Under **Patching → Exclusions**, exclude the packages you update by hand, such as `postgresql*`, for the group `production`.
 3. Under **Patching → Snapshots**, add the connection to your Proxmox VE, vSphere or Contabo account, and check that every host of the group has a VM.
-4. Under **Patching → Schedules**, create a schedule for the group: Sunday, 03:00, **Security updates only**, with a snapshot that is deleted after 3 days, and **Restart hosts that need it afterwards**.
-5. Click **Run now** once while you are watching, and look at the runs under **Runs & History**.
-6. Route the events `patch_run_failed` and `host_services_down` to a channel you read. See [Notification Routes and Delivery Log](#notification-routes-and-delivery-log).
+4. If you use PRTG, add the connection under **Patching → PRTG** and check the devices of each host.
+5. Under **Patching → Schedules**, create a schedule for the group: Sunday, 03:00, **Security updates only**, with a snapshot that is deleted after 3 days, and **Restart hosts that need it afterwards**. Tick **Update the containers too** if the containers on these hosts should be updated at the same time.
+6. Click **Run now** once while you are watching, and look at the runs under **Runs & History**.
+7. Route the events `patch_run_failed`, `host_services_down` and, with containers, `container_auto_update_failed` to a channel you read. See [Notification Routes and Delivery Log](#notification-routes-and-delivery-log).
 
 ---
 
@@ -2724,7 +2732,7 @@ pveum acl modify /vms -user patchmon@pve -role Patchhaven
 pveum user token add patchmon@pve snapshots -privsep 0
 ```
 
-On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account on the vCenter with **Propagate to children**. The free ESXi license does not allow snapshots through the API. To [roll back](#vm-rollback) from Patchhaven, add **Snapshot management → Revert to snapshot** and **Interaction → Power on**. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
+On vSphere, create a role with the privileges **Virtual machine → Snapshot management → Create snapshot** and **Remove snapshot**, and give it to an account with **Propagate to children**. Do that on the vCenter itself, the top object in the inventory, not only on a folder, cluster or VM. Otherwise the connection fails with *the vSphere account lacks a privilege for this operation*. The free ESXi license does not allow snapshots through the API. To [roll back](#vm-rollback) from Patchhaven, add **Snapshot management → Revert to snapshot** and **Interaction → Power on**. For the [console](#vm-console), add **Virtual machine → Interaction → Console interaction**.
 
 At Contabo, open [API in the Customer Control Panel](https://my.contabo.com/api/details). You need the client ID, the client secret, the API user and the API password shown there. The account may read the instances, and read, create and delete their snapshots. To [roll back](#vm-rollback) from Patchhaven, it also needs to roll back snapshots and to start instances. Contabo does not offer snapshots for every product; Storage VPS, for example, cannot be managed through its API.
 
@@ -2864,7 +2872,7 @@ The table has eight columns on desktop:
 | Host | Friendly name if set, otherwise hostname, otherwise host UUID. Clickable from the Run Detail page sidebar. |
 | Type | Summary of the run type: "Patch all", or a compact list of package names for `patch_package` (e.g. `curl, openssl`). Dry-runs render the same way but the status badge tells you it was a validation. |
 | Status | The [run status badge](#patching-overview) plus an **Extra deps** pill when a validated run would install more packages than you requested. |
-| Initiated by | The username of the operator who triggered the run, or *Schedule:* and the name of the [schedule](#recurring-patch-schedules). |
+| Initiated by | The username of the operator who triggered the run, *Schedule:* and the name of the [schedule](#recurring-patch-schedules), or *Home Assistant* for updates installed from [there](api-integrations-guide.md#home-assistant). |
 | Started | `created_at` timestamp for not-yet-started runs, `started_at` for running / completed runs. |
 | Completed | `completed_at` timestamp if the run has finished, otherwise blank. |
 | Actions | Inline action buttons: **Retry**, **Skip & Patch**, **Approve**, **View**. See [Inline row actions](#inline-row-actions) below. |
@@ -2937,7 +2945,9 @@ Click **View** on any row, or navigate directly to `/patching/runs/{id}`, to ope
   - the packages that were [excluded from updates](#package-exclusions),
   - **Snapshot before patching**: its state and when Patchhaven deletes it,
   - the services that do [not run after the run](#service-check),
-  - **Scripts**: how each script ended, with its output for users with `can_run_scripts`.
+  - **Scripts**: how each script ended, with its output for users with `can_run_scripts`,
+  - the containers that were [updated with the host](#patching-a-host-and-its-containers), each with its result,
+  - **Sensors in PRTG**: which devices were [paused](#prtg-pause) and when, or why they were not.
 
 #### State banners
 
@@ -5733,9 +5743,9 @@ Create, modify and delete hosts, packages, and containers.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; create host groups from Active Directory; restart hosts; change agent settings, VNC settings and the VM of a host; with `can_manage_patching`, roll a host back to a snapshot |
+| `can_manage_hosts` | Manage Hosts | Create / edit / delete hosts, host groups, repositories and integrations; create host groups from Active Directory; restart hosts; change agent settings, VNC settings and the VM of a host; choose the devices of a host in PRTG and its account in Active Directory; with `can_manage_patching`, roll a host back to a snapshot |
 | `can_manage_packages` | Manage Packages | Edit package inventory and metadata |
-| `can_manage_docker` | Manage Docker | Update Docker containers; delete Docker containers, images, volumes and networks |
+| `can_manage_docker` | Manage Docker | Update Docker containers, also automatically and together with a patch run or schedule (which needs `can_manage_patching` too); delete Docker containers, images, volumes and networks |
 
 #### Operations (Medium-High risk)
 
@@ -5743,7 +5753,7 @@ Day-to-day NOC tasks.
 
 | Permission key | Label | What it lets the user do |
 |----------------|-------|--------------------------|
-| `can_manage_patching` | Manage Patching | Trigger patches, approve patch runs, manage policies, recurring schedules and package exclusions, delete snapshots, uninstall Windows updates |
+| `can_manage_patching` | Manage Patching | Trigger patches, approve patch runs, manage policies, recurring schedules and package exclusions, delete snapshots, uninstall Windows updates; with `can_manage_hosts`, roll a host back to a snapshot; with `can_manage_settings`, allow installing updates from Home Assistant |
 | `can_manage_compliance` | Manage Compliance | Trigger compliance scans, remediate findings, install scanners |
 | `can_manage_alerts` | Manage Alerts | Assign, delete and bulk-action alerts |
 | `can_manage_automation` | Manage Automation | Trigger and manage automation jobs |
@@ -5758,7 +5768,7 @@ Organisation-wide control.
 | `can_view_users` | View Users | See the user list and account details |
 | `can_manage_users` | Manage Users | Create, edit and delete user accounts |
 | `can_manage_superusers` | Manage Superusers | Manage `superadmin` accounts and elevated privileges, and turn OIDC / SSO on or off or change its provider, client credentials, redirect URI, local login, the password fallback during an SSO outage, user auto-creation, email trust, role sync and role mapping |
-| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo, the connection to [Active Directory](#active-directory), the vulnerability check |
+| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere, Contabo and [PRTG](#prtg-pause), the connection to [Active Directory](#active-directory), Home Assistant, API keys for Prometheus, the vulnerability check, reading the [audit log](#audit-log) |
 | `can_manage_notifications` | Manage Notifications | Configure notification destinations and routing rules |
 | `can_export_data` | Export Data | Download and export data and reports |
 | `can_run_scripts` | Run Scripts | Run PowerShell commands on Windows hosts, and scripts before and after patching on any host, with full rights on hosts that allow it, and read their output |
