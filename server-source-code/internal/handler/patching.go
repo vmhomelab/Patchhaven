@@ -15,6 +15,7 @@ import (
 	"github.com/PatchMon/PatchMon/server-source-code/internal/alerts"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/config"
 	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/middleware"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
@@ -67,9 +68,8 @@ type PatchingHandler struct {
 	registry *agentregistry.Registry
 
 	// Optional: updating the containers of a host after a run.
-	docker   *store.DockerStore
-	commands *store.HostCommandsStore
-	agents   agentMessenger
+	containerDB database.DBProvider
+	agents      agentMessenger
 }
 
 // NewPatchingHandler creates a new patching handler.

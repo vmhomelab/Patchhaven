@@ -58,6 +58,8 @@ type patchScheduleRequest struct {
 	ScriptSetID        *string  `json:"script_set_id"`
 	SnapshotKeepDays   *int32   `json:"snapshot_keep_days"`
 	SnapshotOptional   bool     `json:"snapshot_optional"`
+	UpdateContainers   bool     `json:"update_containers"`
+	RemoveOldImages    bool     `json:"remove_old_images"`
 }
 
 // validate cleans the request up and returns what is wrong with it, or "".
@@ -103,6 +105,7 @@ func patchScheduleResponse(s db.PatchSchedule) map[string]any {
 		"security_only": s.SecurityOnly, "include_apps": s.IncludeApps, "reboot_if_needed": s.RebootIfNeeded,
 		"start_window_minutes": s.StartWindowMinutes, "next_run_at": pgTimeToISOPtr(s.NextRunAt), "last_run_at": pgTimeToISOPtr(s.LastRunAt),
 		"script_set_id": s.ScriptSetID, "snapshot_keep_days": s.SnapshotKeepDays, "snapshot_optional": !s.SnapshotRequired,
+		"update_containers": s.UpdateContainers, "remove_old_images": s.RemoveOldImages,
 		"last_result": json.RawMessage(s.LastResult),
 	}
 }
@@ -132,6 +135,7 @@ func (h *PatchSchedulesHandler) Create(w http.ResponseWriter, r *http.Request) {
 		HostIds: req.HostIDs, HostGroupIds: req.HostGroupIDs, SecurityOnly: req.SecurityOnly, IncludeApps: req.IncludeApps,
 		RebootIfNeeded: req.RebootIfNeeded, StartWindowMinutes: req.StartWindowMinutes, NextRunAt: pgtime.From(next), ScriptSetID: req.ScriptSetID,
 		SnapshotKeepDays: req.SnapshotKeepDays, SnapshotRequired: !req.SnapshotOptional,
+		UpdateContainers: req.UpdateContainers, RemoveOldImages: req.UpdateContainers && req.RemoveOldImages,
 	})
 	if err != nil {
 		h.fail(w, "create", err)
@@ -152,6 +156,7 @@ func (h *PatchSchedulesHandler) Update(w http.ResponseWriter, r *http.Request) {
 		HostIds: req.HostIDs, HostGroupIds: req.HostGroupIDs, SecurityOnly: req.SecurityOnly, IncludeApps: req.IncludeApps,
 		RebootIfNeeded: req.RebootIfNeeded, StartWindowMinutes: req.StartWindowMinutes, NextRunAt: pgtime.From(next), ScriptSetID: req.ScriptSetID,
 		SnapshotKeepDays: req.SnapshotKeepDays, SnapshotRequired: !req.SnapshotOptional,
+		UpdateContainers: req.UpdateContainers, RemoveOldImages: req.UpdateContainers && req.RemoveOldImages,
 	})
 	if err != nil {
 		h.fail(w, "update", err)
@@ -186,7 +191,7 @@ func (h *PatchSchedulesHandler) RunNow(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "Switch the schedule on first")
 		return
 	}
-	if msg := h.forbidden(r, s.RebootIfNeeded, s.ScriptSetID != nil); msg != "" {
+	if msg := h.forbidden(r, s.RebootIfNeeded, s.ScriptSetID != nil, s.UpdateContainers); msg != "" {
 		Error(w, http.StatusForbidden, msg)
 		return
 	}
@@ -213,7 +218,7 @@ func (h *PatchSchedulesHandler) read(w http.ResponseWriter, r *http.Request) (re
 		Error(w, http.StatusBadRequest, msg)
 		return
 	}
-	if msg := h.forbidden(r, req.RebootIfNeeded, req.ScriptSetID != nil); msg != "" {
+	if msg := h.forbidden(r, req.RebootIfNeeded, req.ScriptSetID != nil, req.UpdateContainers); msg != "" {
 		Error(w, http.StatusForbidden, msg)
 		return
 	}
@@ -239,14 +244,16 @@ func (h *PatchSchedulesHandler) load(w http.ResponseWriter, r *http.Request) (db
 	return s, true
 }
 
-// forbidden returns why the user may not set up or start a schedule that restarts hosts or
-// runs scripts on them, or "".
-func (h *PatchSchedulesHandler) forbidden(r *http.Request, reboot, scripts bool) string {
+// forbidden returns why the user may not set up or start a schedule that restarts hosts,
+// runs scripts on them or updates their containers, or "".
+func (h *PatchSchedulesHandler) forbidden(r *http.Request, reboot, scripts, containers bool) string {
 	switch {
 	case reboot && !roleHas(r, h.permissions, func(p *models.RolePermission) bool { return p.CanManageHosts }):
 		return rebootNotAllowed
 	case scripts && !mayRunScripts(r, h.permissions):
 		return scriptsNotAllowed
+	case containers && !mayUpdateContainers(r, h.permissions):
+		return containersNotAllowed
 	}
 	return ""
 }
@@ -266,7 +273,7 @@ func (h *PatchSchedulesHandler) fail(w http.ResponseWriter, action string, err e
 
 func (h *PatchSchedulesHandler) recordAudit(r *http.Request, event string, s db.PatchSchedule) {
 	actor, _ := r.Context().Value(middleware.UserIDKey).(string)
-	meta := map[string]any{"schedule_id": s.ID, "name": s.Name, "enabled": s.Enabled, "cron_expr": s.CronExpr, "security_only": s.SecurityOnly, "reboot_if_needed": s.RebootIfNeeded, "script_set_id": s.ScriptSetID, "snapshot_keep_days": s.SnapshotKeepDays}
+	meta := map[string]any{"schedule_id": s.ID, "name": s.Name, "enabled": s.Enabled, "cron_expr": s.CronExpr, "security_only": s.SecurityOnly, "reboot_if_needed": s.RebootIfNeeded, "script_set_id": s.ScriptSetID, "snapshot_keep_days": s.SnapshotKeepDays, "update_containers": s.UpdateContainers}
 	if err := h.audit.Record(r.Context(), newAuditEntry(r, event, actor, "", true, meta)); err != nil {
 		h.log.Error("patch schedules: audit", "schedule_id", s.ID, "error", err)
 	}

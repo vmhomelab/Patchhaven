@@ -1058,7 +1058,9 @@ CREATE TABLE IF NOT EXISTS patch_schedules (
     updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     script_set_id TEXT REFERENCES patch_script_sets(id) ON DELETE RESTRICT,
     snapshot_keep_days INTEGER,
-    snapshot_required BOOLEAN NOT NULL DEFAULT true
+    snapshot_required BOOLEAN NOT NULL DEFAULT true,
+    update_containers BOOLEAN NOT NULL DEFAULT false,
+    remove_old_images BOOLEAN NOT NULL DEFAULT false
 );
 
 -- patch_run_scripts: the scripts of one run as they were when it was created, and their results

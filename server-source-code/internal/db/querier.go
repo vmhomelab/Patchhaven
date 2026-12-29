@@ -673,6 +673,7 @@ type Querier interface {
 	ListPatchRunsByStatus(ctx context.Context, hostIds []string) ([]ListPatchRunsByStatusRow, error)
 	// Runs that ended well and still owe their host a restart check. The post-patch report says
 	// whether a restart is needed, so a run waits for it unless the agent already asked for one.
+	// It also waits for containers that are being updated, but not for lost commands.
 	ListPatchRunsForReboot(ctx context.Context, completedBefore pgtype.Timestamp) ([]ListPatchRunsForRebootRow, error)
 	ListPatchRunsOrderByCompletedAt(ctx context.Context, arg ListPatchRunsOrderByCompletedAtParams) ([]ListPatchRunsOrderByCompletedAtRow, error)
 	ListPatchRunsOrderByCompletedAtAsc(ctx context.Context, arg ListPatchRunsOrderByCompletedAtAscParams) ([]ListPatchRunsOrderByCompletedAtAscRow, error)

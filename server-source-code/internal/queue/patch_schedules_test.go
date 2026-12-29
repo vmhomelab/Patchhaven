@@ -315,6 +315,69 @@ func TestPatchScheduleRestartsHosts(t *testing.T) {
 	}
 }
 
+func (f *scheduleFixture) container(host, name string) {
+	f.t.Helper()
+	f.exec(`INSERT INTO docker_containers (id, host_id, container_id, name, image_name, status, created_at, updated_at, image_stale) VALUES ($1, $2, $1, $3, 'nginx', 'running', NOW(), NOW(), true)`, uuid.New().String(), host, name)
+}
+
+func TestPatchScheduleUpdatesContainers(t *testing.T) {
+	f := newScheduleFixture(t)
+	patched, idle, away, clean := f.host("Ubuntu", "apt", "2.2.0"), f.host("Ubuntu", "apt", "2.2.0"), f.host("Ubuntu", "apt", "2.2.0"), f.host("Ubuntu", "apt", "2.2.0")
+	f.update(patched, "openssl", true, nil)
+	f.container(patched, "web")
+	f.container(idle, "web")
+	f.container(away, "web")
+	f.agents.offline[away] = true
+	id := f.schedule(func(p *db.CreatePatchScheduleParams) {
+		p.HostIds, p.SecurityOnly, p.UpdateContainers, p.RemoveOldImages = []string{patched, idle, away, clean}, true, true, true
+	})
+	f.tick()
+	// The containers of a host with packages to install wait for the end of its run.
+	if r := f.run(patched); !r.UpdateContainers || !r.RemoveOldImages {
+		t.Errorf("run = %+v", r)
+	}
+	if len(f.agents.sent) != 1 || f.agents.sent[0] != idle {
+		t.Fatalf("sent = %v, want only %s", f.agents.sent, idle)
+	}
+	_, r := f.state(id)
+	if r.Started != 2 || r.UpToDate != 1 || len(r.Skipped) != 1 || r.Skipped[0].HostID != away {
+		t.Errorf("result = %+v", r)
+	}
+	commands, err := store.NewHostCommandsStore(f.d).List(context.Background(), idle, "", 10)
+	if err != nil || len(commands) != 1 || commands[0].Kind != store.HostCommandDockerUpdate {
+		t.Fatalf("commands = %+v, %v", commands, err)
+	}
+	runs, _, err := store.NewPatchRunsStore(f.d).List(context.Background(), idle, "", "", "", "", 10, 0)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %+v, %v", runs, err)
+	}
+	if of, err := store.NewHostCommandsStore(f.d).List(context.Background(), "", runs[0].ID, 10); err != nil || len(of) != 1 {
+		t.Errorf("updates of the run = %+v, %v", of, err)
+	}
+}
+
+func TestPatchScheduleRestartWaitsForContainers(t *testing.T) {
+	f := newScheduleFixture(t)
+	host := f.host("Ubuntu", "apt", "2.2.0")
+	f.exec(`INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, created_at, updated_at, completed_at, reboot_if_needed) VALUES ($1, $1, 'j', 'patch_all', 'completed', $2, $2, $2, true)`, host, f.now.Add(-5*time.Minute))
+	f.exec(`UPDATE hosts SET needs_reboot = true WHERE id = $1`, host)
+	id, err := store.NewHostCommandsStore(f.d).Create(context.Background(), host, store.NewHostCommand{Kind: store.HostCommandDockerUpdate, ContainerName: "web", TimeoutSeconds: 3600})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	f.exec(`UPDATE host_commands SET status = 'running', started_at = NOW() WHERE id = $1`, id)
+	f.tick()
+	if len(f.agents.sent) != 0 {
+		t.Fatal("the host was restarted while a container was being updated")
+	}
+	f.exec(`UPDATE host_commands SET status = 'failed' WHERE id = $1`, id)
+	f.tick()
+	if len(f.agents.sent) != 1 {
+		t.Error("the host was not restarted after the container update")
+	}
+}
+
 func TestExpireScheduleRun(t *testing.T) {
 	f := newScheduleFixture(t)
 	runs := store.NewPatchRunsStore(f.d)

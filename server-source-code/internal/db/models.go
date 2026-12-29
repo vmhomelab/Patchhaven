@@ -812,6 +812,8 @@ type PatchSchedule struct {
 	ScriptSetID        *string          `json:"script_set_id"`
 	SnapshotKeepDays   *int32           `json:"snapshot_keep_days"`
 	SnapshotRequired   bool             `json:"snapshot_required"`
+	UpdateContainers   bool             `json:"update_containers"`
+	RemoveOldImages    bool             `json:"remove_old_images"`
 }
 
 type PatchScriptSet struct {

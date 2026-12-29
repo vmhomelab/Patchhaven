@@ -5,15 +5,15 @@ SELECT * FROM patch_schedules ORDER BY name, id;
 SELECT * FROM patch_schedules WHERE id = $1;
 
 -- name: CreatePatchSchedule :one
-INSERT INTO patch_schedules (id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, script_set_id, snapshot_keep_days, snapshot_required)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+INSERT INTO patch_schedules (id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 RETURNING *;
 
 -- name: UpdatePatchSchedule :one
 UPDATE patch_schedules
 SET name = $2, enabled = $3, cron_expr = $4, timezone = $5, host_ids = $6, host_group_ids = $7,
     security_only = $8, include_apps = $9, reboot_if_needed = $10, start_window_minutes = $11, next_run_at = $12, script_set_id = $13,
-    snapshot_keep_days = $14, snapshot_required = $15, updated_at = NOW()
+    snapshot_keep_days = $14, snapshot_required = $15, update_containers = $16, remove_old_images = $17, updated_at = NOW()
 WHERE id = $1
 RETURNING *;
 
@@ -35,8 +35,8 @@ UPDATE patch_schedules SET last_result = $2 WHERE id = $1;
 
 -- name: CreateIdlePatchScheduleRun :exec
 -- A run that is over before it started, so that the history shows every host of a schedule.
-INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, completed_at, created_at, updated_at)
-VALUES (sqlc.arg('id'), sqlc.arg('host_id'), sqlc.arg('job_id'), sqlc.arg('patch_type'), sqlc.arg('status'), sqlc.arg('shell_output'), sqlc.narg('error_message'), sqlc.arg('schedule_name')::text, NOW(), NOW(), NOW());
+INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, update_containers, remove_old_images, completed_at, created_at, updated_at)
+VALUES (sqlc.arg('id'), sqlc.arg('host_id'), sqlc.arg('job_id'), sqlc.arg('patch_type'), sqlc.arg('status'), sqlc.arg('shell_output'), sqlc.narg('error_message'), sqlc.arg('schedule_name')::text, sqlc.arg('update_containers'), sqlc.arg('remove_old_images'), NOW(), NOW(), NOW());
 
 -- name: ListPatchScheduleHosts :many
 SELECT h.id, h.friendly_name, h.api_id, h.os_type, h.package_manager, h.agent_version
@@ -58,12 +58,19 @@ ORDER BY p.name;
 -- name: ListPatchRunsForReboot :many
 -- Runs that ended well and still owe their host a restart check. The post-patch report says
 -- whether a restart is needed, so a run waits for it unless the agent already asked for one.
+-- It also waits for containers that are being updated, but not for lost commands.
 SELECT pr.id, pr.host_id, pr.created_at, h.api_id, h.friendly_name,
     (COALESCE(h.needs_reboot, false) OR COALESCE(pr.reboot_required, false))::boolean AS reboot_needed,
     (COALESCE(pr.reboot_required, false) OR h.awaiting_post_patch_report_run_id IS DISTINCT FROM pr.id)::boolean AS report_received
 FROM patch_runs pr
 JOIN hosts h ON h.id = pr.host_id
-WHERE pr.reboot_if_needed AND pr.status = 'completed' AND pr.completed_at < sqlc.arg('completed_before');
+WHERE pr.reboot_if_needed AND pr.status = 'completed' AND pr.completed_at < sqlc.arg('completed_before')
+  AND NOT EXISTS (
+      SELECT 1 FROM host_commands hc
+      WHERE hc.host_id = pr.host_id AND hc.kind IN ('docker_update', 'docker_auto_update')
+        AND ((hc.status = 'pending' AND hc.created_at > NOW() - INTERVAL '2 minutes')
+          OR (hc.status = 'running' AND hc.started_at > NOW() - make_interval(secs => hc.timeout_seconds) - INTERVAL '10 minutes'))
+  );
 
 -- name: ClearPatchRunReboot :execrows
 UPDATE patch_runs SET reboot_if_needed = false WHERE id = $1 AND reboot_if_needed;

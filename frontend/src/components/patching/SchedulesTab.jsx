@@ -42,7 +42,8 @@ const SchedulesTab = () => {
 	const queryClient = useQueryClient();
 	const toast = useToast();
 	const confirm = useConfirm();
-	const { canManagePatching, canManageHosts, canRunScripts } = useAuth();
+	const { canManagePatching, canManageHosts, canRunScripts, canManageDocker } =
+		useAuth();
 	const [editing, setEditing] = useState(null); // a schedule, or {} for a new one
 
 	const {
@@ -96,6 +97,10 @@ const SchedulesTab = () => {
 			message: `Install updates now on the hosts of "${schedule.name}"?${
 				schedule.script_set_id
 					? " The scripts of the schedule run on them before and after."
+					: ""
+			}${
+				schedule.update_containers
+					? " Their containers with a known update are updated afterwards."
 					: ""
 			}${
 				schedule.reboot_if_needed
@@ -177,7 +182,8 @@ const SchedulesTab = () => {
 											!schedule.enabled ||
 											run.isPending ||
 											(schedule.reboot_if_needed && !canManageHosts()) ||
-											(schedule.script_set_id && !canRunScripts())
+											(schedule.script_set_id && !canRunScripts()) ||
+											(schedule.update_containers && !canManageDocker())
 										}
 										className="btn-outline flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
 									>
@@ -216,6 +222,11 @@ const SchedulesTab = () => {
 									<span className="block text-xs text-secondary-500 dark:text-secondary-400">
 										Snapshot before, kept for{" "}
 										{daysLabel(schedule.snapshot_keep_days)}
+									</span>
+								)}
+								{schedule.update_containers && (
+									<span className="block text-xs text-secondary-500 dark:text-secondary-400">
+										Updates the containers too
 									</span>
 								)}
 								{schedule.script_set_id && (

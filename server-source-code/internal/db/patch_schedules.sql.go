@@ -52,19 +52,21 @@ func (q *Queries) ClearPatchRunReboot(ctx context.Context, id string) (int64, er
 }
 
 const createIdlePatchScheduleRun = `-- name: CreateIdlePatchScheduleRun :exec
-INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, completed_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text, NOW(), NOW(), NOW())
+INSERT INTO patch_runs (id, host_id, job_id, patch_type, status, shell_output, error_message, schedule_name, update_containers, remove_old_images, completed_at, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text, $9, $10, NOW(), NOW(), NOW())
 `
 
 type CreateIdlePatchScheduleRunParams struct {
-	ID           string  `json:"id"`
-	HostID       string  `json:"host_id"`
-	JobID        string  `json:"job_id"`
-	PatchType    string  `json:"patch_type"`
-	Status       string  `json:"status"`
-	ShellOutput  string  `json:"shell_output"`
-	ErrorMessage *string `json:"error_message"`
-	ScheduleName string  `json:"schedule_name"`
+	ID               string  `json:"id"`
+	HostID           string  `json:"host_id"`
+	JobID            string  `json:"job_id"`
+	PatchType        string  `json:"patch_type"`
+	Status           string  `json:"status"`
+	ShellOutput      string  `json:"shell_output"`
+	ErrorMessage     *string `json:"error_message"`
+	ScheduleName     string  `json:"schedule_name"`
+	UpdateContainers bool    `json:"update_containers"`
+	RemoveOldImages  bool    `json:"remove_old_images"`
 }
 
 // A run that is over before it started, so that the history shows every host of a schedule.
@@ -78,14 +80,16 @@ func (q *Queries) CreateIdlePatchScheduleRun(ctx context.Context, arg CreateIdle
 		arg.ShellOutput,
 		arg.ErrorMessage,
 		arg.ScheduleName,
+		arg.UpdateContainers,
+		arg.RemoveOldImages,
 	)
 	return err
 }
 
 const createPatchSchedule = `-- name: CreatePatchSchedule :one
-INSERT INTO patch_schedules (id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, script_set_id, snapshot_keep_days, snapshot_required)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
-RETURNING id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required
+INSERT INTO patch_schedules (id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+RETURNING id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images
 `
 
 type CreatePatchScheduleParams struct {
@@ -104,6 +108,8 @@ type CreatePatchScheduleParams struct {
 	ScriptSetID        *string          `json:"script_set_id"`
 	SnapshotKeepDays   *int32           `json:"snapshot_keep_days"`
 	SnapshotRequired   bool             `json:"snapshot_required"`
+	UpdateContainers   bool             `json:"update_containers"`
+	RemoveOldImages    bool             `json:"remove_old_images"`
 }
 
 func (q *Queries) CreatePatchSchedule(ctx context.Context, arg CreatePatchScheduleParams) (PatchSchedule, error) {
@@ -123,6 +129,8 @@ func (q *Queries) CreatePatchSchedule(ctx context.Context, arg CreatePatchSchedu
 		arg.ScriptSetID,
 		arg.SnapshotKeepDays,
 		arg.SnapshotRequired,
+		arg.UpdateContainers,
+		arg.RemoveOldImages,
 	)
 	var i PatchSchedule
 	err := row.Scan(
@@ -145,6 +153,8 @@ func (q *Queries) CreatePatchSchedule(ctx context.Context, arg CreatePatchSchedu
 		&i.ScriptSetID,
 		&i.SnapshotKeepDays,
 		&i.SnapshotRequired,
+		&i.UpdateContainers,
+		&i.RemoveOldImages,
 	)
 	return i, err
 }
@@ -162,7 +172,7 @@ func (q *Queries) DeletePatchSchedule(ctx context.Context, id string) (int64, er
 }
 
 const getPatchSchedule = `-- name: GetPatchSchedule :one
-SELECT id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required FROM patch_schedules WHERE id = $1
+SELECT id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images FROM patch_schedules WHERE id = $1
 `
 
 func (q *Queries) GetPatchSchedule(ctx context.Context, id string) (PatchSchedule, error) {
@@ -188,6 +198,8 @@ func (q *Queries) GetPatchSchedule(ctx context.Context, id string) (PatchSchedul
 		&i.ScriptSetID,
 		&i.SnapshotKeepDays,
 		&i.SnapshotRequired,
+		&i.UpdateContainers,
+		&i.RemoveOldImages,
 	)
 	return i, err
 }
@@ -199,6 +211,12 @@ SELECT pr.id, pr.host_id, pr.created_at, h.api_id, h.friendly_name,
 FROM patch_runs pr
 JOIN hosts h ON h.id = pr.host_id
 WHERE pr.reboot_if_needed AND pr.status = 'completed' AND pr.completed_at < $1
+  AND NOT EXISTS (
+      SELECT 1 FROM host_commands hc
+      WHERE hc.host_id = pr.host_id AND hc.kind IN ('docker_update', 'docker_auto_update')
+        AND ((hc.status = 'pending' AND hc.created_at > NOW() - INTERVAL '2 minutes')
+          OR (hc.status = 'running' AND hc.started_at > NOW() - make_interval(secs => hc.timeout_seconds) - INTERVAL '10 minutes'))
+  )
 `
 
 type ListPatchRunsForRebootRow struct {
@@ -213,6 +231,7 @@ type ListPatchRunsForRebootRow struct {
 
 // Runs that ended well and still owe their host a restart check. The post-patch report says
 // whether a restart is needed, so a run waits for it unless the agent already asked for one.
+// It also waits for containers that are being updated, but not for lost commands.
 func (q *Queries) ListPatchRunsForReboot(ctx context.Context, completedBefore pgtype.Timestamp) ([]ListPatchRunsForRebootRow, error) {
 	rows, err := q.db.Query(ctx, listPatchRunsForReboot, completedBefore)
 	if err != nil {
@@ -294,7 +313,7 @@ func (q *Queries) ListPatchScheduleHosts(ctx context.Context, arg ListPatchSched
 }
 
 const listPatchSchedules = `-- name: ListPatchSchedules :many
-SELECT id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required FROM patch_schedules ORDER BY name, id
+SELECT id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images FROM patch_schedules ORDER BY name, id
 `
 
 func (q *Queries) ListPatchSchedules(ctx context.Context) ([]PatchSchedule, error) {
@@ -326,6 +345,8 @@ func (q *Queries) ListPatchSchedules(ctx context.Context) ([]PatchSchedule, erro
 			&i.ScriptSetID,
 			&i.SnapshotKeepDays,
 			&i.SnapshotRequired,
+			&i.UpdateContainers,
+			&i.RemoveOldImages,
 		); err != nil {
 			return nil, err
 		}
@@ -410,9 +431,9 @@ const updatePatchSchedule = `-- name: UpdatePatchSchedule :one
 UPDATE patch_schedules
 SET name = $2, enabled = $3, cron_expr = $4, timezone = $5, host_ids = $6, host_group_ids = $7,
     security_only = $8, include_apps = $9, reboot_if_needed = $10, start_window_minutes = $11, next_run_at = $12, script_set_id = $13,
-    snapshot_keep_days = $14, snapshot_required = $15, updated_at = NOW()
+    snapshot_keep_days = $14, snapshot_required = $15, update_containers = $16, remove_old_images = $17, updated_at = NOW()
 WHERE id = $1
-RETURNING id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required
+RETURNING id, name, enabled, cron_expr, timezone, host_ids, host_group_ids, security_only, include_apps, reboot_if_needed, start_window_minutes, next_run_at, last_run_at, last_result, created_at, updated_at, script_set_id, snapshot_keep_days, snapshot_required, update_containers, remove_old_images
 `
 
 type UpdatePatchScheduleParams struct {
@@ -431,6 +452,8 @@ type UpdatePatchScheduleParams struct {
 	ScriptSetID        *string          `json:"script_set_id"`
 	SnapshotKeepDays   *int32           `json:"snapshot_keep_days"`
 	SnapshotRequired   bool             `json:"snapshot_required"`
+	UpdateContainers   bool             `json:"update_containers"`
+	RemoveOldImages    bool             `json:"remove_old_images"`
 }
 
 func (q *Queries) UpdatePatchSchedule(ctx context.Context, arg UpdatePatchScheduleParams) (PatchSchedule, error) {
@@ -450,6 +473,8 @@ func (q *Queries) UpdatePatchSchedule(ctx context.Context, arg UpdatePatchSchedu
 		arg.ScriptSetID,
 		arg.SnapshotKeepDays,
 		arg.SnapshotRequired,
+		arg.UpdateContainers,
+		arg.RemoveOldImages,
 	)
 	var i PatchSchedule
 	err := row.Scan(
@@ -472,6 +497,8 @@ func (q *Queries) UpdatePatchSchedule(ctx context.Context, arg UpdatePatchSchedu
 		&i.ScriptSetID,
 		&i.SnapshotKeepDays,
 		&i.SnapshotRequired,
+		&i.UpdateContainers,
+		&i.RemoveOldImages,
 	)
 	return i, err
 }

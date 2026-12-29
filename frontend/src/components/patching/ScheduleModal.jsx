@@ -8,6 +8,11 @@ import { patchingAPI } from "../../utils/patchingApi";
 import { fromCron, toCron } from "../../utils/patchSchedule";
 import { hostOsType, isWindowsOs } from "../../utils/windowsPatching";
 import ModalPortal from "../ui/ModalPortal";
+import {
+	containersBody,
+	NO_CONTAINERS,
+	ScheduleContainerFields,
+} from "./ContainerFields";
 import ScheduleTimeFields, {
 	Check,
 	isTimeComplete,
@@ -39,6 +44,9 @@ const initialForm = (schedule) => ({
 		keepDays: schedule?.snapshot_keep_days ?? null,
 		optional: schedule?.snapshot_optional ?? false,
 	},
+	containers: schedule?.update_containers
+		? { update: true, removeOld: schedule.remove_old_images }
+		: NO_CONTAINERS,
 });
 
 const ScheduleModal = ({ schedule, hosts, hostGroups, onClose }) => {
@@ -73,6 +81,7 @@ const ScheduleModal = ({ schedule, hosts, hostGroups, onClose }) => {
 				start_window_minutes: form.startWindow,
 				script_set_id: form.scriptSetId || null,
 				...snapshotBody(form.snapshot),
+				...containersBody(form.containers),
 			};
 			return schedule
 				? patchingAPI.updateSchedule(schedule.id, data)
@@ -169,11 +178,15 @@ const ScheduleModal = ({ schedule, hosts, hostGroups, onClose }) => {
 							value={form.snapshot}
 							onChange={(snapshot) => set({ snapshot })}
 						/>
+						<ScheduleContainerFields
+							value={form.containers}
+							onChange={(containers) => set({ containers })}
+						/>
 						<Check
 							label="Restart hosts that need it afterwards"
 							hint={
 								canManageHosts()
-									? "Only after a successful run, one minute after the host reports that a restart is needed. Everything on the host stops during the restart."
+									? "Only after a successful run, one minute after the host reports that a restart is needed and its containers are updated. Everything on the host stops during the restart."
 									: "Needs the permission to manage hosts."
 							}
 							checked={form.reboot}

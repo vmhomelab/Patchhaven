@@ -9,12 +9,14 @@ const auth = vi.hoisted(() => ({
 	hosts: true,
 	patching: true,
 	scripts: true,
+	docker: true,
 }));
 vi.mock("../../contexts/AuthContext", () => ({
 	useAuth: () => ({
 		canManageHosts: () => auth.hosts,
 		canManagePatching: () => auth.patching,
 		canRunScripts: () => auth.scripts,
+		canManageDocker: () => auth.docker,
 	}),
 }));
 vi.mock("../../contexts/ToastContext", () => ({
@@ -62,7 +64,12 @@ const renderTab = () =>
 
 describe("SchedulesTab", () => {
 	beforeEach(() => {
-		Object.assign(auth, { hosts: true, patching: true, scripts: true });
+		Object.assign(auth, {
+			hosts: true,
+			patching: true,
+			scripts: true,
+			docker: true,
+		});
 		vi.spyOn(patchingAPI, "getSchedules").mockResolvedValue([SCHEDULE]);
 		vi.spyOn(patchingAPI, "getScriptSets").mockResolvedValue([
 			{ id: "set1", name: "Backup", has_unix: true, has_windows: false },
@@ -106,6 +113,8 @@ describe("SchedulesTab", () => {
 		fireEvent.change(screen.getByLabelText("Delete the snapshot after"), {
 			target: { value: "7" },
 		});
+		fireEvent.click(screen.getByLabelText(/Update the containers too/));
+		fireEvent.click(screen.getByLabelText(/Delete the replaced image/));
 		fireEvent.click(submit);
 		await waitFor(() =>
 			expect(create).toHaveBeenCalledWith({
@@ -121,6 +130,8 @@ describe("SchedulesTab", () => {
 				script_set_id: "set1",
 				snapshot_keep_days: 7,
 				snapshot_optional: false,
+				update_containers: true,
+				remove_old_images: false,
 			}),
 		);
 	});
@@ -169,6 +180,18 @@ describe("SchedulesTab", () => {
 		renderTab();
 		expect(await screen.findByText("nas: Busy")).toBeInTheDocument();
 		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("starts a schedule with containers only for roles that may update them", async () => {
+		auth.docker = false;
+		patchingAPI.getSchedules.mockResolvedValue([
+			{ ...SCHEDULE, update_containers: true, remove_old_images: true },
+		]);
+		renderTab();
+		expect(
+			await screen.findByText("Updates the containers too"),
+		).toBeInTheDocument();
+		expect(screen.getByRole("button", { name: "Run now" })).toBeDisabled();
 	});
 
 	it("starts a schedule with scripts only for roles that may run them", async () => {

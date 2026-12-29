@@ -2630,6 +2630,7 @@ A schedule installs updates regularly, without anyone starting or approving the 
 | Repeat and time | Every day, on chosen weekdays, or on one day of the month (1 to 28). The time is in the organization timezone. |
 | Host groups, hosts | Who is patched. Group membership is looked up at every start, so new members are included automatically. |
 | Updates | Security updates only, or all updates. Applications on Windows (winget) are a separate choice. |
+| Update the containers too | Updates every container with a known update after the packages, see [Patching a Host and Its Containers](#patching-a-host-and-its-containers). Creating, changing and starting such a schedule also needs the `can_manage_docker` permission. |
 | Restart hosts that need it afterwards | Restarts a host after a successful run if the host reports that a restart is needed. Also needs the `can_manage_hosts` permission. |
 | Scripts before and after patching | Runs [scripts](#patch-scripts) on each host around the installation. Creating, changing and starting such a schedule also needs the `can_run_scripts` permission. |
 | Take a snapshot of the VM before patching | Takes a [snapshot](#vm-snapshots) of each VM first and deletes it after the number of days you choose. |
@@ -2643,6 +2644,9 @@ What to know before you use it:
 - **Security updates only** installs what the host's last report listed as pending security updates. Arch Linux hosts are skipped, because Arch does not support partial upgrades.
 - **All hosts of a schedule start at the same time.** Use several schedules at different times for hosts that must not be down together, such as cluster members.
 - **The host that runs Patchhaven** can be part of a schedule too. If it restarts, Patchhaven is away for that time, so give it a schedule of its own, later than the others.
+- **Containers are updated even if no packages were pending**, for example with *Security updates only*. In that case the host has to be online at the start; otherwise it is skipped until the next time.
+- **A container whose new version does not come up** is rolled back and tried again at the next start of the schedule.
+- **Restarts wait for containers** that are being updated on the host.
 - **Restarts** happen one minute after the host has reported that it needs one, and no later than 6 hours after the run was started. A host whose run failed is not restarted. The restart is listed in the host's **Remote Actions** tab.
 - If the Patchhaven server was off at the start time, the schedule is made up for within the time set for offline hosts. Otherwise it is marked as missed.
 - When the clocks change, a schedule still runs once. A time that does not exist that night, such as 02:30, moves one hour later.
@@ -3480,7 +3484,7 @@ The Patch Wizard offers **Update the containers too** when an update is known fo
 - Sensors paused in PRTG for the run stay paused until the containers are done.
 - The page of the run lists each container with its result. A container that fails is rolled back, the others continue, and the run itself stays **Completed**. The failure raises the event `container_auto_update_failed`.
 
-Patch schedules do not offer this. Use [automatic container updates](#automatic-container-updates) to update containers regularly.
+[Recurring schedules](#recurring-patch-schedules) have the same option. To update single containers regularly without patching, use [automatic container updates](#automatic-container-updates).
 
 <a id="automatic-container-updates"></a>
 

@@ -12,6 +12,7 @@ import (
 	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/database"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
+	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/notifications"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/pgtime"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/prtgpause"
@@ -150,28 +151,56 @@ func (h *PatchSchedulesHandler) startRuns(ctx context.Context, d *database.DB, t
 	}
 	for _, host := range hosts {
 		started, reason := h.startRun(ctx, d, tenantHost, s, host, startBefore)
+		var containers []models.DockerContainer
+		if !started && reason == "" && s.UpdateContainers {
+			containers, reason = h.containersOfIdleHost(ctx, d, host)
+		}
 		if started {
 			result.Started++
 			continue
 		}
-		if reason == "" {
+		switch {
+		case len(containers) > 0:
+			result.Started++
+		case reason == "":
 			result.UpToDate++
-		} else {
+		default:
 			result.Skipped = append(result.Skipped, PatchScheduleSkip{HostID: host.ID, HostName: host.FriendlyName, Reason: reason})
 		}
-		if err := h.recordIdleRun(ctx, d, s, host.ID, reason); err != nil {
+		id, err := h.recordIdleRun(ctx, d, s, host.ID, reason, len(containers) > 0)
+		if err != nil {
 			h.log.Error("patch schedules: record host without a run", "schedule_id", s.ID, "host_id", host.ID, "error", err)
+			continue
+		}
+		if len(containers) > 0 {
+			h.prtg.Pause(ctx, d, prtgpause.Work{HostID: host.ID, RunID: id})
+			startRunContainers(ctx, d, h.agents, h.log, RunContainers{PatchRunID: id, HostID: host.ID, ApiID: host.ApiID, RemoveOldImages: s.RemoveOldImages}, containers)
 		}
 	}
 	return nil
 }
 
+// containersOfIdleHost returns the containers to update on a host without packages to install,
+// or why they cannot be updated.
+func (h *PatchSchedulesHandler) containersOfIdleHost(ctx context.Context, d *database.DB, host db.ListPatchScheduleHostsRow) ([]models.DockerContainer, string) {
+	containers, err := store.NewDockerStore(d).UpdatableContainers(ctx, host.ID)
+	if err != nil {
+		h.log.Error("patch schedules: load containers to update", "host_id", host.ID, "error", err)
+		return nil, "The containers could not be updated, see the server log"
+	}
+	if len(containers) > 0 && !h.agents.IsConnected(host.ApiID) {
+		return nil, "No packages to install, and the host was offline, so its containers were not updated"
+	}
+	return containers, ""
+}
+
 // recordIdleRun adds a host to the run history that the schedule did not patch: as completed
 // when it had nothing to install, else as cancelled with the reason.
-func (h *PatchSchedulesHandler) recordIdleRun(ctx context.Context, d *database.DB, s db.PatchSchedule, hostID, reason string) error {
+func (h *PatchSchedulesHandler) recordIdleRun(ctx context.Context, d *database.DB, s db.PatchSchedule, hostID, reason string, updateContainers bool) (string, error) {
 	id := uuid.New().String()
 	run := db.CreateIdlePatchScheduleRunParams{
 		ID: id, HostID: hostID, JobID: "patch-run-" + id, PatchType: "patch_all", Status: "completed", ScheduleName: s.Name,
+		UpdateContainers: updateContainers, RemoveOldImages: updateContainers && s.RemoveOldImages,
 	}
 	if s.SecurityOnly {
 		run.PatchType = "patch_package"
@@ -181,7 +210,7 @@ func (h *PatchSchedulesHandler) recordIdleRun(ctx context.Context, d *database.D
 	} else {
 		run.Status, run.ErrorMessage = "cancelled", &reason
 	}
-	return d.Queries.CreateIdlePatchScheduleRun(ctx, run)
+	return id, d.Queries.CreateIdlePatchScheduleRun(ctx, run)
 }
 
 // startRun queues a run for one host. Without one it returns why, or "" when the host has
@@ -204,7 +233,7 @@ func (h *PatchSchedulesHandler) startRun(ctx context.Context, d *database.DB, te
 			return fail(err)
 		}
 	}
-	opts := store.CreateRunOpts{Scripts: scripts, ScheduleName: &s.Name, StartBefore: &startBefore, RebootIfNeeded: s.RebootIfNeeded, SnapshotKeepDays: s.SnapshotKeepDays, SnapshotOptional: !s.SnapshotRequired}
+	opts := store.CreateRunOpts{Scripts: scripts, ScheduleName: &s.Name, StartBefore: &startBefore, RebootIfNeeded: s.RebootIfNeeded, SnapshotKeepDays: s.SnapshotKeepDays, SnapshotOptional: !s.SnapshotRequired, UpdateContainers: s.UpdateContainers, RemoveOldImages: s.RemoveOldImages}
 	payload := RunPatchPayload{HostID: host.ID, Host: tenantHost, ApiID: host.ApiID, PatchRunID: uuid.New().String(), PatchType: "patch_all"}
 	switch {
 	case s.SecurityOnly:
@@ -281,7 +310,8 @@ func windowsUpdateItem(u db.ListPendingSecurityUpdatesRow) (store.NewPatchRunIte
 	return item, true
 }
 
-// restartHosts restarts hosts whose scheduled run succeeded and left a restart pending.
+// restartHosts restarts hosts whose scheduled run succeeded and left a restart pending, once
+// no container is being updated there any more.
 func (h *PatchSchedulesHandler) restartHosts(ctx context.Context, d *database.DB) error {
 	now := h.now()
 	runs, err := d.Queries.ListPatchRunsForReboot(ctx, pgtime.From(now.Add(-scheduleRebootSettle)))

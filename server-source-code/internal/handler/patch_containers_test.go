@@ -27,7 +27,7 @@ func newPatchContainerFixture(t *testing.T) *hostCommandFixture {
 	}
 	h := NewPatchingHandler(store.NewPatchRunsStore(f.d), store.NewPatchPoliciesStore(f.d), store.NewPatchPolicyAssignmentsStore(f.d), store.NewPatchPolicyExclusionsStore(f.d),
 		store.NewHostsStore(f.d), store.NewSettingsStore(f.d), perms, &config.Config{Timezone: "UTC"}, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	h.SetContainerUpdates(store.NewDockerStore(f.d), store.NewHostCommandsStore(f.d), f.agents)
+	h.SetContainerUpdates(f.d, f.agents)
 	f.router.Post("/trigger", h.Trigger)
 	f.router.Post("/runs/{id}/approve", h.ApproveRun)
 	f.router.Get("/runs/{id}", h.GetRun)

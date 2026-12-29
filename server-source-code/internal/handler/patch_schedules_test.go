@@ -28,6 +28,7 @@ func TestPatchSchedulesAPI(t *testing.T) {
 	for _, p := range []models.RolePermission{
 		{Role: "patcher", CanManagePatching: true},
 		{Role: "operator", CanManagePatching: true, CanManageHosts: true},
+		{Role: "docker", CanManagePatching: true, CanManageDocker: true},
 	} {
 		if err := perms.UpsertRole(context.Background(), &p); err != nil {
 			t.Fatal(err)
@@ -92,6 +93,16 @@ func TestPatchSchedulesAPI(t *testing.T) {
 	}
 	if code, _ := do("POST", path+"/run", "patcher", nil); code != http.StatusForbidden {
 		t.Errorf("a role that may not manage hosts started a run with restarts: %d", code)
+	}
+	containers := with(map[string]any{"update_containers": true, "remove_old_images": true})
+	if code, _ := do("PUT", path, "operator", containers); code != http.StatusForbidden {
+		t.Errorf("a role that may not update containers turned that on: %d", code)
+	}
+	if code, s = do("PUT", path, "docker", containers); code != http.StatusOK || s["update_containers"] != true || s["remove_old_images"] != true {
+		t.Errorf("update with containers = %d %v", code, s)
+	}
+	if code, _ := do("POST", path+"/run", "operator", nil); code != http.StatusForbidden {
+		t.Errorf("a role that may not update containers started a run with them: %d", code)
 	}
 	if code, _ := do("PUT", path, "operator", with(map[string]any{"enabled": false})); code != http.StatusOK {
 		t.Errorf("switch off = %d", code)
