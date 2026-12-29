@@ -65,6 +65,11 @@ type PatchingHandler struct {
 	// call-sites don't need to thread these values immediately.
 	hub      *patchstream.Hub
 	registry *agentregistry.Registry
+
+	// Optional: updating the containers of a host after a run.
+	docker   *store.DockerStore
+	commands *store.HostCommandsStore
+	agents   agentMessenger
 }
 
 // NewPatchingHandler creates a new patching handler.
@@ -227,6 +232,10 @@ func (h *PatchingHandler) ServePatchOutput(w http.ResponseWriter, r *http.Reques
 		h.log.Error("patching: failed to update output", "patch_run_id", patchRunID, "error", err)
 		JSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to save patch output"})
 		return
+	}
+
+	if ended && body.Stage == "completed" && !run.DryRun && run.UpdateContainers {
+		h.updateRunContainers(context.WithoutCancel(r.Context()), host, run)
 	}
 
 	// Fan-out to any live subscribers on the in-process hub. Agent-facing
@@ -781,6 +790,11 @@ func (h *PatchingHandler) ApproveRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	approveOpts.IncludeExcluded = valRun.IncludeExcluded
+	if valRun.UpdateContainers && !h.mayUpdateContainers(r) {
+		JSON(w, http.StatusForbidden, map[string]string{"error": containersNotAllowed})
+		return
+	}
+	approveOpts.UpdateContainers, approveOpts.RemoveOldImages = valRun.UpdateContainers, valRun.RemoveOldImages
 	if valRun.SnapshotKeepDays != nil {
 		approveOpts.SnapshotKeepDays, approveOpts.SnapshotOptional = valRun.SnapshotKeepDays, !valRun.SnapshotRequired
 	}
@@ -1125,6 +1139,9 @@ func (h *PatchingHandler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// SnapshotKeepDays asks for a snapshot of the VM before patching.
 		SnapshotKeepDays *int32 `json:"snapshot_keep_days"`
 		SnapshotOptional bool   `json:"snapshot_optional"`
+		// UpdateContainers updates the containers of the host after a successful run.
+		UpdateContainers bool `json:"update_containers"`
+		RemoveOldImages  bool `json:"remove_old_images"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		JSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
@@ -1231,6 +1248,16 @@ func (h *PatchingHandler) Trigger(w http.ResponseWriter, r *http.Request) {
 			createOpts = &store.CreateRunOpts{}
 		}
 		createOpts.SnapshotKeepDays, createOpts.SnapshotOptional = body.SnapshotKeepDays, body.SnapshotOptional
+	}
+	if body.UpdateContainers {
+		if !h.mayUpdateContainers(r) {
+			JSON(w, http.StatusForbidden, map[string]string{"error": containersNotAllowed})
+			return
+		}
+		if createOpts == nil {
+			createOpts = &store.CreateRunOpts{}
+		}
+		createOpts.UpdateContainers, createOpts.RemoveOldImages = true, body.RemoveOldImages
 	}
 
 	orgTZ := h.resolveOrgTimezone(r.Context())
@@ -1787,6 +1814,8 @@ func patchRunToResponse(r *db.GetPatchRunByIDRow) map[string]interface{} {
 		"windows_scope":         windowsScopeResponse(r.WindowsIncludeUpdates, r.WindowsIncludeApps),
 		"excluded_packages":     r.ExcludedPackages,
 		"include_excluded":      r.IncludeExcluded,
+		"update_containers":     r.UpdateContainers,
+		"remove_old_images":     r.RemoveOldImages,
 	}
 	if len(r.PolicySnapshot) > 0 {
 		var snap map[string]interface{}

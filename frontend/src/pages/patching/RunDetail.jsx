@@ -24,6 +24,7 @@ import {
 	PackageNameList,
 } from "../../components/PackageListDisplay";
 import { PatchRunStatusBadge } from "../../components/PatchRunStatusBadge";
+import RunContainersCard from "../../components/patching/RunContainersCard";
 import RunItemsCard from "../../components/patching/RunItemsCard";
 import RunPrtgCard from "../../components/patching/RunPrtgCard";
 import RunScriptsCard from "../../components/patching/RunScriptsCard";
@@ -806,6 +807,8 @@ const RunDetail = () => {
 					)}
 
 					<RunSnapshotCard run={run} />
+
+					<RunContainersCard run={run} />
 
 					<RunPrtgCard run={run} />
 

@@ -48,6 +48,7 @@ import React, {
 	useState,
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import UpdateContainersButton from "../components/docker/UpdateContainersModal";
 import UpdateStatusBadge from "../components/docker/UpdateStatusBadge";
 import HostStatusPills from "../components/HostStatusPills";
 import AgentOptionsCard from "../components/host/AgentOptionsCard";
@@ -4469,6 +4470,12 @@ const HostDetail = () => {
 										{/* Containers Sub-tab */}
 										{dockerSubTab === "containers" && (
 											<div className="space-y-2">
+												<div className="flex justify-end empty:hidden">
+													<UpdateContainersButton
+														containers={dockerData.containers || []}
+														label="Update containers"
+													/>
+												</div>
 												{dockerData.containers?.length === 0 ? (
 													<p className="text-secondary-500 dark:text-white text-center py-4">
 														No containers found

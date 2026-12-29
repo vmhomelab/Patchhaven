@@ -511,6 +511,10 @@ type CreateRunOpts struct {
 	SnapshotKeepDays *int32
 	// SnapshotOptional patches the host even if no snapshot could be taken.
 	SnapshotOptional bool
+	// UpdateContainers updates the containers of the host after a successful run.
+	UpdateContainers bool
+	// RemoveOldImages deletes the images that those updates replaced.
+	RemoveOldImages bool
 }
 
 // ErrHostHasActivePatchRun is returned when a host already has a queued,
@@ -675,6 +679,7 @@ func newCreatePatchRunParams(id, hostID, jobID, patchType string, packageName *s
 		params.StartBefore = pgtime.FromPtr(opts.StartBefore)
 		params.RebootIfNeeded = opts.RebootIfNeeded
 		params.IncludeExcluded = opts.IncludeExcluded
+		params.UpdateContainers, params.RemoveOldImages = opts.UpdateContainers, opts.RemoveOldImages
 	}
 	return params, nil
 }

@@ -335,7 +335,9 @@ func (h *HostCommandsHandler) start(r *http.Request, host *models.Host, c store.
 	return id, ""
 }
 
-func (h *HostCommandsHandler) notifyAutoUpdateFailed(r *http.Request, host *models.Host, c *db.HostCommand) {
+// notifyUnattendedUpdateFailed raises an event for a failed container update that nobody is
+// watching: an automatic one, or one that follows a patch run.
+func (h *HostCommandsHandler) notifyUnattendedUpdateFailed(r *http.Request, host *models.Host, c *db.HostCommand) {
 	if h.notify == nil || h.db == nil {
 		return
 	}
@@ -343,11 +345,15 @@ func (h *HostCommandsHandler) notifyAutoUpdateFailed(r *http.Request, host *mode
 	if c.ErrorMessage != nil {
 		reason = *c.ErrorMessage
 	}
+	kind := "Automatic update"
+	if c.PatchRunID != nil {
+		kind = "Update after patching"
+	}
 	h.notify.EmitEvent(r.Context(), h.db.DB(r.Context()), hostctx.TenantHostKey(r.Context()), notifications.Event{
 		Type:          "container_auto_update_failed",
 		Severity:      "error",
-		Title:         fmt.Sprintf("Automatic update failed: %s", c.ContainerName),
-		Message:       fmt.Sprintf("The automatic update of container \"%s\" on host \"%s\" failed: %s", c.ContainerName, host.FriendlyName, reason),
+		Title:         fmt.Sprintf("%s failed: %s", kind, c.ContainerName),
+		Message:       fmt.Sprintf("%s of container \"%s\" on host \"%s\" failed: %s", kind, c.ContainerName, host.FriendlyName, reason),
 		ReferenceType: "host",
 		ReferenceID:   host.ID,
 		Metadata:      map[string]any{"host_id": host.ID, "host_name": host.FriendlyName, "container_name": c.ContainerName},
@@ -379,7 +385,7 @@ func (h *HostCommandsHandler) recordAudit(r *http.Request, event string, c store
 // List handles GET /host-commands.
 func (h *HostCommandsHandler) List(w http.ResponseWriter, r *http.Request) {
 	limit := min(parseIntQuery(r, "limit", 25), maxListedCommands)
-	rows, err := h.commands.List(r.Context(), r.URL.Query().Get("host_id"), safeconv.ClampToInt32(limit))
+	rows, err := h.commands.List(r.Context(), r.URL.Query().Get("host_id"), r.URL.Query().Get("patch_run_id"), safeconv.ClampToInt32(limit))
 	if err != nil {
 		h.log.Error("host commands: list", "error", err)
 		Error(w, http.StatusInternalServerError, "Failed to load commands")
@@ -548,8 +554,8 @@ func (h *HostCommandsHandler) AgentOutput(w http.ResponseWriter, r *http.Request
 			Status: body.Stage, Output: body.Output, ErrorMessage: body.ErrorMessage, ExitCode: body.ExitCode, RebootRequired: body.RebootRequired,
 			FailedImageID: body.FailedImageID,
 		})
-		if err == nil && c.Kind == store.HostCommandDockerAutoUpdate && c.Status == store.HostCommandFailed {
-			h.notifyAutoUpdateFailed(r, host, c)
+		if err == nil && (c.Kind == store.HostCommandDockerAutoUpdate || c.PatchRunID != nil) && c.Status == store.HostCommandFailed {
+			h.notifyUnattendedUpdateFailed(r, host, c)
 		}
 	default:
 		Error(w, http.StatusBadRequest, "Invalid stage")

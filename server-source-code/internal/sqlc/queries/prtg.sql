@@ -77,6 +77,12 @@ SELECT sqlc.embed(p), h.api_id, h.boot_time AS host_boot_time, c.status AS comma
         SELECT 1 FROM patch_runs r
         WHERE r.host_id = p.host_id AND NOT r.dry_run
           AND (r.status = 'running' OR (r.id = p.patch_run_id AND r.status = 'queued' AND p.created_at > sqlc.arg('queued_since')))
+        UNION ALL
+        -- The containers of the host are updated after the run. A lost command does not count.
+        SELECT 1 FROM host_commands hc
+        WHERE hc.patch_run_id = p.patch_run_id
+          AND ((hc.status = 'pending' AND hc.created_at > NOW() - INTERVAL '2 minutes')
+            OR (hc.status = 'running' AND hc.started_at > NOW() - make_interval(secs => hc.timeout_seconds) - INTERVAL '10 minutes'))
     ) AS patching,
     EXISTS (
         SELECT 1 FROM patch_runs r

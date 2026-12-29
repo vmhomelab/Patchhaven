@@ -824,7 +824,9 @@ CREATE TABLE IF NOT EXISTS patch_runs (
     excluded_packages TEXT[] NOT NULL DEFAULT '{}',
     include_excluded BOOLEAN NOT NULL DEFAULT false,
     snapshot_keep_days INTEGER,
-    snapshot_required BOOLEAN NOT NULL DEFAULT true
+    snapshot_required BOOLEAN NOT NULL DEFAULT true,
+    update_containers BOOLEAN NOT NULL DEFAULT false,
+    remove_old_images BOOLEAN NOT NULL DEFAULT false
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS patch_runs_one_active_per_host
@@ -987,10 +989,12 @@ CREATE TABLE IF NOT EXISTS host_commands (
     container_id TEXT NOT NULL DEFAULT '',
     container_name TEXT NOT NULL DEFAULT '',
     remove_old_image BOOLEAN NOT NULL DEFAULT false,
-    skip_image_id TEXT NOT NULL DEFAULT ''
+    skip_image_id TEXT NOT NULL DEFAULT '',
+    patch_run_id TEXT REFERENCES patch_runs(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_host_commands_host_created ON host_commands (host_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_host_commands_patch_run_id ON host_commands (patch_run_id) WHERE patch_run_id IS NOT NULL;
 
 -- host_blocked_updates: Windows updates the agent keeps from being installed again
 CREATE TABLE IF NOT EXISTS host_blocked_updates (

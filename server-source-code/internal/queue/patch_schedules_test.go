@@ -302,7 +302,7 @@ func TestPatchScheduleRestartsHosts(t *testing.T) {
 	if len(f.agents.sent) != 1 || f.agents.sent[0] != due {
 		t.Fatalf("restarted %v, want only %s", f.agents.sent, due)
 	}
-	commands, err := store.NewHostCommandsStore(f.d).List(context.Background(), due, 10)
+	commands, err := store.NewHostCommandsStore(f.d).List(context.Background(), due, "", 10)
 	if err != nil || len(commands) != 1 || commands[0].Kind != store.HostCommandReboot {
 		t.Errorf("commands = %+v, %v", commands, err)
 	}

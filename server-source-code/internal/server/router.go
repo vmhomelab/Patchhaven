@@ -290,6 +290,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	// for the stop-run endpoint. Kept as optional dependencies so unrelated
 	// call-sites don't need to thread them.
 	patchingHandler.SetStreamDependencies(patchstream.NewHub(), registry)
+	patchingHandler.SetContainerUpdates(dockerStore, store.NewHostCommandsStore(db), registry)
 	prtgPauses := prtgpause.New(enc, registry, log)
 	prtgHandler := handler.NewPRTGHandler(dbProvider, permissionsStore, auditLogsStore, enc, prtgPauses, log)
 	hostCommandsHandler := handler.NewHostCommandsHandler(store.NewHostCommandsStore(dbProvider), hostsStore, dockerStore, permissionsStore, auditLogsStore, registry, log).WithNotifications(dbProvider, notifyEmit).WithMonitoringPause(dbProvider, prtgPauses)

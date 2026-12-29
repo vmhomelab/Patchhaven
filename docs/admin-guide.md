@@ -2734,7 +2734,7 @@ Patchhaven can pause the sensors of a host in **PRTG Network Monitor** while it 
 
 **3. Check the devices of each host.** Patchhaven finds them by the IP address or host name entered for the device in PRTG. If several devices belong to a host, all of them are paused. A device that fits more than one host is left out. Choose the devices by hand where that does not work, or choose **Never pause** (needs `can_manage_hosts`).
 
-From then on this applies to every patch run, whether started by hand or by a schedule, and to every restart started from Patchhaven. Validations (dry runs), container updates and restarts from outside Patchhaven pause nothing.
+From then on this applies to every patch run, whether started by hand or by a schedule, and to every restart started from Patchhaven. Validations (dry runs), container updates that do not belong to a patch run, and restarts from outside Patchhaven pause nothing.
 
 | Work | Sensors resume |
 |---|---|
@@ -3342,7 +3342,7 @@ Filter by **Driver** and search. Click a network name to open `/docker/networks/
 
 #### Hosts tab
 
-A compact directory of hosts that have the Docker integration enabled, sorted alphabetically by friendly name. Each row summarises container / image counts for that host and links to the per-host Docker view at `/docker/hosts/:id`.
+A compact directory of hosts that have the Docker integration enabled, sorted alphabetically by friendly name. Each row summarises container / image counts for that host and links to the host. **Update containers** updates the containers of that host. See [Updating Several Containers](#updating-several-containers).
 
 Use this tab as the starting point when you want to focus on a single host rather than pivot by resource type.
 
@@ -3418,9 +3418,27 @@ There is no update for containers that are pinned to a digest, were created from
 
 ### Updating Several Containers
 
-**Update several** on the **Containers** tab and in the per-host Docker view opens a list of the containers with a known update. On the **Containers** tab, the search field and the status filter also narrow this list. Select up to 100 containers, or **Select all**, and confirm. The dialog then shows the progress of each container; click one to see its output.
+**Update several** on the **Containers** tab and in the per-host Docker view opens a list of the containers with a known update. On the **Containers** tab, the search field and the status filter also narrow this list. Select up to 100 containers and confirm. To take all containers of one host, tick the name of the host; **Select all** takes every container in the list.
+
+To update the containers of a single host, you can also use **Update containers** in the row of the host on the **Hosts** tab, or on the **Docker** tab of the host page. To patch a host and its containers in one go, see [Patching a Host and Its Containers](#patching-a-host-and-its-containers).
+
+The dialog then shows the progress of each container; click one to see its output.
 
 Every container is updated on its own, exactly as described above: if one fails, its previous version is restored and the others continue. A host replaces one container at a time and pulls up to three images at once. Different hosts work at the same time. Containers on hosts that are offline are listed as not started.
+
+<a id="patching-a-host-and-its-containers"></a>
+
+### Patching a Host and Its Containers
+
+The Patch Wizard offers **Update the containers too** when an update is known for a container on one of the chosen hosts. It is off by default and needs `can_manage_docker` in addition to `can_manage_patching`, also for the person who approves the run.
+
+- The packages are installed first. Once that has succeeded, Patchhaven updates every container on the host whose update is known at that time, exactly as if you had selected them all by hand.
+- If patching fails or is stopped, the containers stay as they are.
+- A snapshot taken before patching also holds the state from before the container updates.
+- Sensors paused in PRTG for the run stay paused until the containers are done.
+- The page of the run lists each container with its result. A container that fails is rolled back, the others continue, and the run itself stays **Completed**. The failure raises the event `container_auto_update_failed`.
+
+Patch schedules do not offer this. Use [automatic container updates](#automatic-container-updates) to update containers regularly.
 
 <a id="automatic-container-updates"></a>
 
@@ -4319,7 +4337,7 @@ The following alert types fire from the server code in 2.0. Each can be individu
 | `container_stopped` | docker | A tracked Docker container stops unexpectedly |
 | `container_started` | docker | A previously-stopped container starts again |
 | `container_image_update_available` | docker | An image update check finds that the registry has a different image for a tag on the host. Raised once per host and image |
-| `container_auto_update_failed` | docker | An [automatic container update](#automatic-container-updates) fails |
+| `container_auto_update_failed` | docker | An [automatic container update](#automatic-container-updates), or one that [follows a patch run](#patching-a-host-and-its-containers), fails |
 | `ssh_session_started` | remote_access | A user opens a web SSH session to a host |
 | `rdp_session_started` | remote_access | A user opens a web RDP session to a host |
 | `user_login` | system | A user signs in |

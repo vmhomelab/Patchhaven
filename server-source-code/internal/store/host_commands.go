@@ -74,6 +74,8 @@ type NewHostCommand struct {
 	TimeoutSeconds int32
 	DelaySeconds   int32
 	UserID         string
+	// PatchRunID is the patch run the command belongs to.
+	PatchRunID string
 }
 
 // Create records a pending command and returns its ID.
@@ -94,6 +96,7 @@ func (s *HostCommandsStore) Create(ctx context.Context, hostID string, c NewHost
 		ContainerName:     c.ContainerName,
 		RemoveOldImage:    c.RemoveOldImage,
 		SkipImageID:       c.SkipImageID,
+		PatchRunID:        nilIfEmpty(c.PatchRunID),
 	}); err != nil {
 		return "", err
 	}
@@ -196,12 +199,13 @@ func (s *HostCommandsStore) failStale(ctx context.Context) error {
 	})
 }
 
-// List returns the newest commands without scripts and output. An empty hostID means all hosts.
-func (s *HostCommandsStore) List(ctx context.Context, hostID string, limit int32) ([]db.ListHostCommandsRow, error) {
+// List returns the newest commands without scripts and output. An empty hostID means all
+// hosts, an empty patchRunID commands with and without a patch run.
+func (s *HostCommandsStore) List(ctx context.Context, hostID, patchRunID string, limit int32) ([]db.ListHostCommandsRow, error) {
 	if err := s.failStale(ctx); err != nil {
 		return nil, err
 	}
-	return s.db.DB(ctx).Queries.ListHostCommands(ctx, db.ListHostCommandsParams{HostID: hostID, MaxRows: limit})
+	return s.db.DB(ctx).Queries.ListHostCommands(ctx, db.ListHostCommandsParams{HostID: hostID, PatchRunID: patchRunID, MaxRows: limit})
 }
 
 // Get returns one command, or nil when there is none with that ID.

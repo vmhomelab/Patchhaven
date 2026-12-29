@@ -13,6 +13,21 @@ import { isUpdatable, RemoveOldImageCheck } from "./UpdateContainer";
 const MAX_CONTAINERS = 100;
 const POLL_MS = 2000;
 
+const groupByHost = (containers) => {
+	const hosts = new Map();
+	for (const c of containers) {
+		if (!hosts.has(c.host_id)) {
+			hosts.set(c.host_id, {
+				id: c.host_id,
+				name: c.host?.friendly_name || c.host?.hostname || c.host_id,
+				containers: [],
+			});
+		}
+		hosts.get(c.host_id).containers.push(c);
+	}
+	return [...hosts.values()].sort((a, b) => a.name.localeCompare(b.name));
+};
+
 const UpdateContainersModal = ({ containers, onClose }) => {
 	const queryClient = useQueryClient();
 	const toast = useToast();
@@ -23,6 +38,15 @@ const UpdateContainersModal = ({ containers, onClose }) => {
 	const [result, setResult] = useState(null);
 	const [openId, setOpenId] = useState(null);
 	const allSelected = selected.length === offered.length;
+	const hosts = groupByHost(offered);
+
+	const isHostSelected = (host) =>
+		host.containers.every((c) => selected.includes(c.id));
+	const toggleHost = (host) => {
+		const ids = host.containers.map((c) => c.id);
+		const others = selected.filter((id) => !ids.includes(id));
+		setSelected(isHostSelected(host) ? others : [...others, ...ids]);
+	};
 
 	const update = useMutation({
 		mutationFn: () => hostCommandsAPI.updateContainers(selected, removeOld),
@@ -107,20 +131,36 @@ const UpdateContainersModal = ({ containers, onClose }) => {
 										setSelected(allSelected ? [] : offered.map((c) => c.id))
 									}
 								/>
-								<div className="max-h-64 overflow-y-auto space-y-2 border-t border-secondary-200 dark:border-secondary-600 pt-2">
-									{offered.map((c) => (
-										<Check
-											key={c.id}
-											label={c.name}
-											hint={[
-												`${c.image_name}:${c.image_tag}`,
-												c.host?.friendly_name || c.host?.hostname,
-											]
-												.filter(Boolean)
-												.join(" on ")}
-											checked={selected.includes(c.id)}
-											onChange={() => setSelected(toggle(selected, c.id))}
-										/>
+								<div className="max-h-80 overflow-y-auto space-y-4 border-t border-secondary-200 dark:border-secondary-600 pt-2">
+									{hosts.map((host) => (
+										<div key={host.id} className="space-y-2">
+											{hosts.length > 1 && (
+												<Check
+													label={
+														<strong className="break-all">
+															{host.name} ({host.containers.length})
+														</strong>
+													}
+													checked={isHostSelected(host)}
+													onChange={() => toggleHost(host)}
+												/>
+											)}
+											<div
+												className={
+													hosts.length > 1 ? "pl-6 space-y-2" : "space-y-2"
+												}
+											>
+												{host.containers.map((c) => (
+													<Check
+														key={c.id}
+														label={c.name}
+														hint={`${c.image_name}:${c.image_tag}`}
+														checked={selected.includes(c.id)}
+														onChange={() => setSelected(toggle(selected, c.id))}
+													/>
+												))}
+											</div>
+										</div>
 									))}
 								</div>
 							</div>
@@ -175,7 +215,11 @@ const UpdateContainersModal = ({ containers, onClose }) => {
 };
 
 /** Opens the dialog for all listed containers with a known update. Hidden without any. */
-const UpdateContainersButton = ({ containers }) => {
+const UpdateContainersButton = ({
+	containers,
+	label = "Update several",
+	className = "btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap",
+}) => {
 	const { canManageDocker } = useAuth();
 	const [open, setOpen] = useState(false);
 	const updatable = containers.filter(isUpdatable);
@@ -185,10 +229,10 @@ const UpdateContainersButton = ({ containers }) => {
 				<button
 					type="button"
 					onClick={() => setOpen(true)}
-					className="btn-primary inline-flex items-center justify-center gap-2 whitespace-nowrap"
+					className={className}
 				>
 					<Layers className="h-4 w-4" />
-					Update several ({updatable.length})
+					{label} ({updatable.length})
 				</button>
 			)}
 			{open && (

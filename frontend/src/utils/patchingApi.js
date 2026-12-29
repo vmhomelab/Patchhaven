@@ -157,6 +157,12 @@ export const patchingAPI = {
 							snapshot_optional: !!opts.snapshot_optional,
 						}
 					: {}),
+				...(opts.update_containers
+					? {
+							update_containers: true,
+							remove_old_images: !!opts.remove_old_images,
+						}
+					: {}),
 				...(opts.windows_scope
 					? {
 							windows_scope: {

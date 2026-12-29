@@ -118,14 +118,11 @@ const Docker = () => {
 	// Fetch containers
 	const { data: containersData, isLoading: containersLoading } = useQuery({
 		queryKey: ["docker", "containers", statusFilter],
-		queryFn: async () => {
-			const params = new URLSearchParams();
-			if (statusFilter !== "all") params.set("status", statusFilter);
-			params.set("limit", "1000");
-			const response = await api.get(`/docker/containers?${params}`);
-			return response.data;
-		},
-		enabled: activeTab === "containers" || activeTab === "stacks",
+		queryFn: () =>
+			dockerAPI.getAllContainers(
+				statusFilter === "all" ? {} : { status: statusFilter },
+			),
+		enabled: ["containers", "stacks", "hosts"].includes(activeTab),
 	});
 
 	// Fetch images
@@ -641,6 +638,16 @@ const Docker = () => {
 			</span>
 		);
 	};
+
+	const updateHostContainers = (host) => (
+		<UpdateContainersButton
+			containers={(containersData?.containers || []).filter(
+				(c) => c.host_id === host.id,
+			)}
+			label="Update containers"
+			className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 inline-flex items-center gap-1 text-sm"
+		/>
+	);
 
 	return (
 		<div className="space-y-6 md:h-[calc(100vh-var(--app-main-inset))] md:flex md:flex-col md:overflow-hidden">
@@ -1492,7 +1499,8 @@ const Docker = () => {
 											</div>
 
 											{/* Actions */}
-											<div className="flex items-center justify-end pt-2 border-t border-secondary-200 dark:border-secondary-600">
+											<div className="flex items-center justify-between pt-2 border-t border-secondary-200 dark:border-secondary-600">
+												{updateHostContainers(host)}
 												<Link
 													to={`/hosts/${host.id}`}
 													className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 inline-flex items-center gap-1 text-sm"
@@ -1575,7 +1583,8 @@ const Docker = () => {
 													<td className="px-4 py-2 whitespace-nowrap text-center text-sm text-secondary-900 dark:text-white">
 														{host.dockerStats?.totalImages || 0}
 													</td>
-													<td className="px-4 py-2 whitespace-nowrap text-center">
+													<td className="px-4 py-2 whitespace-nowrap text-center space-x-4">
+														{updateHostContainers(host)}
 														<Link
 															to={`/hosts/${host.id}`}
 															className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 inline-flex items-center gap-1"

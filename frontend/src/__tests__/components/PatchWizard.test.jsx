@@ -32,12 +32,31 @@ vi.mock("../../contexts/ToastContext", () => ({
 }));
 
 vi.mock("../../contexts/AuthContext", () => ({
-	useAuth: () => ({ canRunScripts: () => true }),
+	useAuth: () => ({ canRunScripts: () => true, canManageDocker: () => true }),
 }));
 
 vi.mock("../../utils/api", () => ({
 	formatDate: (value) => String(value),
 	packagesAPI: { getHosts: vi.fn() },
+	dockerAPI: {
+		getAllContainers: vi.fn(async () => ({
+			containers: [
+				{ id: "1", host_id: "h1", name: "web", update_status: "up_to_date" },
+				{
+					id: "2",
+					host_id: "h1",
+					name: "db",
+					update_status: "recreate_needed",
+				},
+				{
+					id: "3",
+					host_id: "h2",
+					name: "x",
+					update_status: "update_available",
+				},
+			],
+		})),
+	},
 }));
 
 vi.mock("../../utils/patchingApi", () => ({
@@ -1351,6 +1370,33 @@ describe("PatchWizard scripts", () => {
 			snapshot_keep_days: 3,
 			snapshot_optional: false,
 		});
+	});
+
+	it("updates the containers of the host after patching when asked to", async () => {
+		patchingAPI.trigger.mockResolvedValue({ patch_run_id: "r1" });
+		renderWizard(HOSTS.slice(0, 1), { initialStep: 0 });
+		fireEvent.click(
+			await screen.findByLabelText(/Update the containers too \(1\)/),
+		);
+		expect(screen.getByText("db")).toBeInTheDocument();
+		for (let next; (next = screen.queryByRole("button", { name: "Next" })); ) {
+			await clickAndSettle(next);
+		}
+		expect(
+			screen.getByText("update the containers with a known update"),
+		).toBeInTheDocument();
+		await clickAndSettle(confirmButton());
+		await waitFor(() => expect(triggeredHosts()).toEqual(["h1"]));
+		expect(patchingAPI.trigger.mock.calls[0][4]).toEqual({
+			update_containers: true,
+			remove_old_images: true,
+		});
+	});
+
+	it("offers no container updates for a host without any", async () => {
+		renderWizard(HOSTS.slice(2), { initialStep: 0 });
+		await screen.findByLabelText(/Take a snapshot of the VM/);
+		expect(screen.queryByLabelText(/Update the containers too/)).toBeNull();
 	});
 
 	it("does not offer scripts when approving a run", async () => {

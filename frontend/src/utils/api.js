@@ -248,6 +248,10 @@ export const adminHostsAPI = {
 };
 
 export const dockerAPI = {
+	getAllContainers: (params = {}) =>
+		api
+			.get("/docker/containers", { params: { ...params, limit: 1000 } })
+			.then((r) => r.data),
 	runImageChecks: () => api.post("/docker/image-checks/run"),
 	getAutoUpdates: () => api.get("/docker/auto-updates").then((r) => r.data),
 	saveAutoUpdates: (data) =>

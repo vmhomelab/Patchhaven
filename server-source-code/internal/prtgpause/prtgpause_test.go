@@ -163,6 +163,20 @@ func TestDevicesArePausedWhileAHostIsPatched(t *testing.T) {
 	}
 }
 
+func TestPauseLastsUntilTheContainersAreUpdated(t *testing.T) {
+	f := newFixture(t)
+	web := f.host("web", "10.0.0.5")
+	run := f.run(web)
+	f.pause(Work{HostID: web, RunID: run})
+	f.setRun(run, "completed")
+	f.exec(`INSERT INTO host_commands (id, host_id, kind, status, timeout_seconds, started_at, patch_run_id) VALUES ('c', $1, 'docker_update', 'running', 3600, NOW(), $2)`, web, run)
+	f.tend(20 * time.Minute)
+	f.wantPaused("while a container is updated", 2001, 2002)
+	f.exec(`UPDATE host_commands SET started_at = NOW() - INTERVAL '71 minutes'`)
+	f.tend(3 * time.Minute)
+	f.wantPaused("after the update was lost")
+}
+
 func TestPauseLastsUntilTheHostIsBack(t *testing.T) {
 	f := newFixture(t)
 	web := f.host("web", "10.0.0.5")

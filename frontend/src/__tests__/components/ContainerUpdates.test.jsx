@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import AutoUpdatesModal from "../../components/docker/AutoUpdatesModal";
 import AutoUpdateToggle from "../../components/docker/AutoUpdateToggle";
 import UpdateContainersButton from "../../components/docker/UpdateContainersModal";
+import RunContainersCard from "../../components/patching/RunContainersCard";
 import { dockerAPI } from "../../utils/api";
 import { hostCommandsAPI } from "../../utils/hostCommandsApi";
 
@@ -88,11 +89,69 @@ describe("UpdateContainersButton", () => {
 		expect(screen.getByText("db on nas: Host is offline")).toBeInTheDocument();
 	});
 
+	it("selects all containers of one host at once", async () => {
+		const update = vi
+			.spyOn(hostCommandsAPI, "updateContainers")
+			.mockResolvedValue({ commands: [], rejected: [] });
+		const on = (id, host) => ({
+			...container(id, "update_available"),
+			host_id: host,
+			host: { friendly_name: host },
+		});
+		show(
+			<UpdateContainersButton
+				containers={[on("a", "nas"), on("b", "server"), on("c", "nas")]}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Update several (3)" }));
+		const nas = screen.getByLabelText("nas (2)");
+		fireEvent.click(nas);
+		expect(nas).toBeChecked();
+		fireEvent.click(screen.getByLabelText(/^c/));
+		expect(nas).not.toBeChecked();
+		fireEvent.click(nas);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Update 2 containers" }),
+		);
+		await waitFor(() => expect(update).toHaveBeenCalledWith(["a", "c"], true));
+	});
+
 	it("is hidden without updates or without the permission", () => {
 		show(<UpdateContainersButton containers={[containers[2]]} />);
 		auth.docker = false;
 		show(<UpdateContainersButton containers={containers} />);
 		expect(screen.queryByRole("button")).toBeNull();
+	});
+});
+
+describe("RunContainersCard", () => {
+	const run = { id: "r1", host_id: "h1", update_containers: true };
+
+	it("shows how the containers of a run ended", async () => {
+		const list = vi.spyOn(hostCommandsAPI, "listOfRun").mockResolvedValue({
+			commands: [
+				{
+					id: "1",
+					kind: "docker_update",
+					status: "completed",
+					container_name: "web",
+				},
+				{
+					id: "2",
+					kind: "docker_update",
+					status: "running",
+					container_name: "db",
+				},
+			],
+		});
+		show(<RunContainersCard run={{ ...run, status: "completed" }} />);
+		expect(await screen.findByText(/1 of 2 finished/)).toBeInTheDocument();
+		expect(list).toHaveBeenCalledWith("r1");
+	});
+
+	it("says that nothing was updated after a failed run", () => {
+		show(<RunContainersCard run={{ ...run, status: "failed" }} />);
+		expect(screen.getByText(/patching did not succeed/)).toBeInTheDocument();
 	});
 });
 

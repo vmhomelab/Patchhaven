@@ -417,6 +417,7 @@ type HostCommand struct {
 	ContainerName     string           `json:"container_name"`
 	RemoveOldImage    bool             `json:"remove_old_image"`
 	SkipImageID       string           `json:"skip_image_id"`
+	PatchRunID        *string          `json:"patch_run_id"`
 }
 
 type HostGroup struct {
@@ -700,6 +701,8 @@ type PatchRun struct {
 	IncludeExcluded       bool             `json:"include_excluded"`
 	SnapshotKeepDays      *int32           `json:"snapshot_keep_days"`
 	SnapshotRequired      bool             `json:"snapshot_required"`
+	UpdateContainers      bool             `json:"update_containers"`
+	RemoveOldImages       bool             `json:"remove_old_images"`
 }
 
 type PatchRunItem struct {

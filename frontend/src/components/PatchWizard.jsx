@@ -51,6 +51,10 @@ import {
 	windowsPatchAllSummary,
 	windowsPatchInfo,
 } from "../utils/windowsPatching";
+import ContainerFields, {
+	containersBody,
+	NO_CONTAINERS,
+} from "./patching/ContainerFields";
 import ExcludedPackagesNotice from "./patching/ExcludedPackagesNotice";
 import ScriptSetSelect, { useScriptSets } from "./patching/ScriptSetSelect";
 import SnapshotFields, {
@@ -292,6 +296,7 @@ export default function PatchWizard({
 	const [scriptSetId, setScriptSetId] = useState("");
 	const [includeExcluded, setIncludeExcluded] = useState(false);
 	const [snapshot, setSnapshot] = useState(NO_SNAPSHOT);
+	const [containers, setContainers] = useState(NO_CONTAINERS);
 	const { data: scriptSets = [] } = useScriptSets(Boolean(scriptSetId));
 
 	// --- Host discovery (only used when !lockHosts) ---
@@ -451,6 +456,7 @@ export default function PatchWizard({
 		setScriptSetId("");
 		setIncludeExcluded(false);
 		setSnapshot(NO_SNAPSHOT);
+		setContainers(NO_CONTAINERS);
 		setSubmitResultByTarget({});
 		setSubmitMode(null);
 		hasReported.current = false;
@@ -785,6 +791,7 @@ export default function PatchWizard({
 				scripts: scriptSetId,
 				includeExcluded,
 				snapshot,
+				containers,
 			}),
 		[
 			patchType,
@@ -794,6 +801,7 @@ export default function PatchWizard({
 			scriptSetId,
 			includeExcluded,
 			snapshot,
+			containers,
 		],
 	);
 
@@ -870,6 +878,7 @@ export default function PatchWizard({
 		...(scriptSetId ? { script_set_id: scriptSetId } : {}),
 		...(includeExcluded && !isPatchAll ? { include_excluded: true } : {}),
 		...(snapshot.keepDays ? snapshotBody(snapshot) : {}),
+		...containersBody(containers),
 	};
 
 	const featureUpgradesSelected = isPatchAll
@@ -893,6 +902,11 @@ export default function PatchWizard({
 
 	const changeSnapshot = (value) => {
 		setSnapshot(value);
+		setValidationByTarget({});
+	};
+
+	const changeContainers = (value) => {
+		setContainers(value);
 		setValidationByTarget({});
 	};
 
@@ -1533,6 +1547,12 @@ export default function PatchWizard({
 							<SnapshotFields
 								value={snapshot}
 								onChange={changeSnapshot}
+								disabled={isValidating}
+							/>
+							<ContainerFields
+								hostIds={selectedTargets.map((t) => t.hostId)}
+								value={containers}
+								onChange={changeContainers}
 								disabled={isValidating}
 							/>
 						</div>
@@ -2433,6 +2453,13 @@ export default function PatchWizard({
 								<p className="text-sm text-secondary-700 dark:text-secondary-200">
 									Snapshot before patching:{" "}
 									<strong>kept for {daysLabel(snapshot.keepDays)}</strong>
+								</p>
+							)}
+
+							{containers.update && (
+								<p className="text-sm text-secondary-700 dark:text-secondary-200">
+									After patching:{" "}
+									<strong>update the containers with a known update</strong>
 								</p>
 							)}
 

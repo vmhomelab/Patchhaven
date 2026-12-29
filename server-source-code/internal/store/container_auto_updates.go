@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/PatchMon/PatchMon/server-source-code/internal/db"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/models"
@@ -33,6 +34,22 @@ func (s *DockerStore) ContainersByIDs(ctx context.Context, ids []string) ([]mode
 	}
 	out := convertContainers(rows)
 	return out, annotateContainers(ctx, q, out)
+}
+
+// UpdatableContainers returns the containers of a host with a known update, ordered by name.
+func (s *DockerStore) UpdatableContainers(ctx context.Context, hostID string) ([]models.DockerContainer, error) {
+	q := s.db.DB(ctx).Queries
+	rows, err := q.GetContainersByHostID(ctx, hostID)
+	if err != nil {
+		return nil, err
+	}
+	containers := convertContainers(rows)
+	if err := annotateContainers(ctx, q, containers); err != nil {
+		return nil, err
+	}
+	containers = slices.DeleteFunc(containers, func(c models.DockerContainer) bool { return !ContainerUpdatable(c.UpdateStatus) })
+	slices.SortFunc(containers, func(a, b models.DockerContainer) int { return strings.Compare(a.Name, b.Name) })
+	return containers, nil
 }
 
 func annotateAutoUpdates(ctx context.Context, q *db.Queries, containers []models.DockerContainer) error {

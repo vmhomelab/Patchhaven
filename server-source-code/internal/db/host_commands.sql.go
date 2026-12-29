@@ -69,7 +69,7 @@ const claimHostCommand = `-- name: ClaimHostCommand :one
 UPDATE host_commands
 SET status = 'running', started_at = NOW()
 WHERE id = $1 AND host_id = $2 AND status = 'pending'
-RETURNING id, host_id, kind, status, script, kb, block_reinstall, timeout_seconds, delay_seconds, output, exit_code, error_message, reboot_required, triggered_by_user_id, created_at, started_at, completed_at, container_id, container_name, remove_old_image, skip_image_id
+RETURNING id, host_id, kind, status, script, kb, block_reinstall, timeout_seconds, delay_seconds, output, exit_code, error_message, reboot_required, triggered_by_user_id, created_at, started_at, completed_at, container_id, container_name, remove_old_image, skip_image_id, patch_run_id
 `
 
 type ClaimHostCommandParams struct {
@@ -102,6 +102,7 @@ func (q *Queries) ClaimHostCommand(ctx context.Context, arg ClaimHostCommandPara
 		&i.ContainerName,
 		&i.RemoveOldImage,
 		&i.SkipImageID,
+		&i.PatchRunID,
 	)
 	return i, err
 }
@@ -157,7 +158,7 @@ SET status = $3,
     reboot_required = $7,
     completed_at = NOW()
 WHERE id = $1 AND host_id = $2 AND status = 'running'
-RETURNING id, host_id, kind, status, script, kb, block_reinstall, timeout_seconds, delay_seconds, output, exit_code, error_message, reboot_required, triggered_by_user_id, created_at, started_at, completed_at, container_id, container_name, remove_old_image, skip_image_id
+RETURNING id, host_id, kind, status, script, kb, block_reinstall, timeout_seconds, delay_seconds, output, exit_code, error_message, reboot_required, triggered_by_user_id, created_at, started_at, completed_at, container_id, container_name, remove_old_image, skip_image_id, patch_run_id
 `
 
 type FinishHostCommandParams struct {
@@ -203,12 +204,13 @@ func (q *Queries) FinishHostCommand(ctx context.Context, arg FinishHostCommandPa
 		&i.ContainerName,
 		&i.RemoveOldImage,
 		&i.SkipImageID,
+		&i.PatchRunID,
 	)
 	return i, err
 }
 
 const getHostCommand = `-- name: GetHostCommand :one
-SELECT c.id, c.host_id, c.kind, c.status, c.script, c.kb, c.block_reinstall, c.timeout_seconds, c.delay_seconds, c.output, c.exit_code, c.error_message, c.reboot_required, c.triggered_by_user_id, c.created_at, c.started_at, c.completed_at, c.container_id, c.container_name, c.remove_old_image, c.skip_image_id, h.friendly_name AS host_name, h.api_id, u.username AS triggered_by
+SELECT c.id, c.host_id, c.kind, c.status, c.script, c.kb, c.block_reinstall, c.timeout_seconds, c.delay_seconds, c.output, c.exit_code, c.error_message, c.reboot_required, c.triggered_by_user_id, c.created_at, c.started_at, c.completed_at, c.container_id, c.container_name, c.remove_old_image, c.skip_image_id, c.patch_run_id, h.friendly_name AS host_name, h.api_id, u.username AS triggered_by
 FROM host_commands c
 JOIN hosts h ON h.id = c.host_id
 LEFT JOIN users u ON u.id = c.triggered_by_user_id
@@ -247,6 +249,7 @@ func (q *Queries) GetHostCommand(ctx context.Context, id string) (GetHostCommand
 		&i.HostCommand.ContainerName,
 		&i.HostCommand.RemoveOldImage,
 		&i.HostCommand.SkipImageID,
+		&i.HostCommand.PatchRunID,
 		&i.HostName,
 		&i.ApiID,
 		&i.TriggeredBy,
@@ -255,8 +258,8 @@ func (q *Queries) GetHostCommand(ctx context.Context, id string) (GetHostCommand
 }
 
 const insertHostCommand = `-- name: InsertHostCommand :exec
-INSERT INTO host_commands (id, host_id, kind, script, kb, block_reinstall, timeout_seconds, delay_seconds, triggered_by_user_id, container_id, container_name, remove_old_image, skip_image_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO host_commands (id, host_id, kind, script, kb, block_reinstall, timeout_seconds, delay_seconds, triggered_by_user_id, container_id, container_name, remove_old_image, skip_image_id, patch_run_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertHostCommandParams struct {
@@ -273,6 +276,7 @@ type InsertHostCommandParams struct {
 	ContainerName     string  `json:"container_name"`
 	RemoveOldImage    bool    `json:"remove_old_image"`
 	SkipImageID       string  `json:"skip_image_id"`
+	PatchRunID        *string `json:"patch_run_id"`
 }
 
 func (q *Queries) InsertHostCommand(ctx context.Context, arg InsertHostCommandParams) error {
@@ -290,6 +294,7 @@ func (q *Queries) InsertHostCommand(ctx context.Context, arg InsertHostCommandPa
 		arg.ContainerName,
 		arg.RemoveOldImage,
 		arg.SkipImageID,
+		arg.PatchRunID,
 	)
 	return err
 }
@@ -330,14 +335,16 @@ SELECT c.id, c.host_id, h.friendly_name AS host_name, c.kind, c.status, c.kb, c.
 FROM host_commands c
 JOIN hosts h ON h.id = c.host_id
 LEFT JOIN users u ON u.id = c.triggered_by_user_id
-WHERE $1::text = '' OR c.host_id = $1::text
+WHERE ($1::text = '' OR c.host_id = $1::text)
+  AND ($2::text = '' OR c.patch_run_id = $2::text)
 ORDER BY c.created_at DESC, c.id
-LIMIT $2
+LIMIT $3
 `
 
 type ListHostCommandsParams struct {
-	HostID  string `json:"host_id"`
-	MaxRows int32  `json:"max_rows"`
+	HostID     string `json:"host_id"`
+	PatchRunID string `json:"patch_run_id"`
+	MaxRows    int32  `json:"max_rows"`
 }
 
 type ListHostCommandsRow struct {
@@ -359,7 +366,7 @@ type ListHostCommandsRow struct {
 }
 
 func (q *Queries) ListHostCommands(ctx context.Context, arg ListHostCommandsParams) ([]ListHostCommandsRow, error) {
-	rows, err := q.db.Query(ctx, listHostCommands, arg.HostID, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listHostCommands, arg.HostID, arg.PatchRunID, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

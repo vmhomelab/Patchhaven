@@ -6,6 +6,12 @@ export const hostCommandsAPI = {
 		api
 			.get("/host-commands", { params: { host_id: hostId, limit } })
 			.then((r) => r.data),
+	listOfRun: (patchRunId) =>
+		api
+			.get("/host-commands", {
+				params: { patch_run_id: patchRunId, limit: 200 },
+			})
+			.then((r) => r.data),
 	get: (id) =>
 		api.get(`/host-commands/${encodeURIComponent(id)}`).then((r) => r.data),
 	cancel: (id) =>

@@ -1,6 +1,6 @@
 -- name: InsertHostCommand :exec
-INSERT INTO host_commands (id, host_id, kind, script, kb, block_reinstall, timeout_seconds, delay_seconds, triggered_by_user_id, container_id, container_name, remove_old_image, skip_image_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
+INSERT INTO host_commands (id, host_id, kind, script, kb, block_reinstall, timeout_seconds, delay_seconds, triggered_by_user_id, container_id, container_name, remove_old_image, skip_image_id, patch_run_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: PruneHostCommands :exec
 -- Keeps the newest commands of a host; one still in progress is never removed.
@@ -64,7 +64,8 @@ SELECT c.id, c.host_id, h.friendly_name AS host_name, c.kind, c.status, c.kb, c.
 FROM host_commands c
 JOIN hosts h ON h.id = c.host_id
 LEFT JOIN users u ON u.id = c.triggered_by_user_id
-WHERE sqlc.arg('host_id')::text = '' OR c.host_id = sqlc.arg('host_id')::text
+WHERE (sqlc.arg('host_id')::text = '' OR c.host_id = sqlc.arg('host_id')::text)
+  AND (sqlc.arg('patch_run_id')::text = '' OR c.patch_run_id = sqlc.arg('patch_run_id')::text)
 ORDER BY c.created_at DESC, c.id
 LIMIT sqlc.arg('max_rows');
 
