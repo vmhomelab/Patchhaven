@@ -8,10 +8,12 @@ import {
 	Monitor,
 	Network,
 	RefreshCw,
+	StickyNote,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { DiskUsageList } from "../components/host/DiskUsage";
 import { OsSupportText } from "../components/host/OsSupport";
+import HostNotes from "../components/inventory/HostNotes";
 import SoftwareInventory from "../components/inventory/SoftwareInventory";
 import { useDiskThreshold } from "../hooks/useDiskThreshold";
 import { useOsSupport } from "../hooks/useOsSupport";
@@ -204,6 +206,10 @@ const InventoryHost = () => {
 					/>
 				</Section>
 			</div>
+
+			<Section icon={StickyNote} title="Notes">
+				<HostNotes key={hostId} host={host} />
+			</Section>
 
 			<Section icon={HardDrive} title="Disks">
 				{disks.length === 0 ? (

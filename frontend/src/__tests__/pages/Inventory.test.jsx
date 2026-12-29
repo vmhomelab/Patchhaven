@@ -5,17 +5,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Inventory from "../../pages/Inventory";
 import InventoryHost from "../../pages/InventoryHost";
 import {
+	adminHostsAPI,
 	alertsAPI,
 	dashboardAPI,
 	formatInstallDate,
 	inventoryAPI,
 } from "../../utils/api";
 
-const auth = vi.hoisted(() => ({ canExport: true, canViewHosts: true }));
+const auth = vi.hoisted(() => ({
+	canExport: true,
+	canViewHosts: true,
+	canManageHosts: true,
+}));
 vi.mock("../../contexts/AuthContext", () => ({
 	useAuth: () => ({
 		canExportData: () => auth.canExport,
 		canViewHosts: () => auth.canViewHosts,
+		canManageHosts: () => auth.canManageHosts,
 	}),
 }));
 vi.mock("../../contexts/ToastContext", () => ({
@@ -165,6 +171,7 @@ describe("Inventory hosts", () => {
 	let list;
 	beforeEach(() => {
 		vi.clearAllMocks();
+		auth.canManageHosts = true;
 		auth.canViewHosts = true;
 		localStorage.clear();
 		list = vi
@@ -236,6 +243,46 @@ describe("Inventory hosts", () => {
 		expect(
 			screen.queryByRole("button", { name: "Host" }),
 		).not.toBeInTheDocument();
+	});
+
+	it("saves the notes and keeps a draft when the host is refreshed", async () => {
+		const update = vi
+			.spyOn(adminHostsAPI, "updateNotes")
+			.mockResolvedValue({ data: {} });
+		const withNotes = (notes) =>
+			dashboardAPI.getHostDetail.mockResolvedValue({
+				data: { ...HOST, notes },
+			});
+		withNotes("old");
+		renderPage("/inventory/hosts/h1");
+		const field = await screen.findByLabelText("Notes");
+		expect(field).toHaveValue("old");
+		const save = screen.getByRole("button", { name: "Save" });
+		expect(save).toBeDisabled();
+
+		fireEvent.change(field, { target: { value: "draft" } });
+		withNotes("changed elsewhere");
+		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		await waitFor(() =>
+			expect(dashboardAPI.getHostDetail).toHaveBeenCalledTimes(2),
+		);
+		expect(field).toHaveValue("draft");
+
+		withNotes("draft");
+		fireEvent.click(save);
+		await waitFor(() => expect(update).toHaveBeenCalledWith("h1", "draft"));
+		await waitFor(() => expect(save).toBeDisabled());
+		expect(field).toHaveValue("draft");
+	});
+
+	it("shows the notes as text without can_manage_hosts", async () => {
+		auth.canManageHosts = false;
+		dashboardAPI.getHostDetail.mockResolvedValue({
+			data: { ...HOST, notes: "Owner: Team A" },
+		});
+		renderPage("/inventory/hosts/h1");
+		expect(await screen.findByText("Owner: Team A")).toBeInTheDocument();
+		expect(screen.queryByLabelText("Notes")).toBeNull();
 	});
 
 	it("shows a host that has not reported yet", async () => {
