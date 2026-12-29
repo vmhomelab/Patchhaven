@@ -8,6 +8,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdComputer struct {
+	ID          string           `json:"id"`
+	Name        string           `json:"name"`
+	DnsName     string           `json:"dns_name"`
+	Ou          string           `json:"ou"`
+	Description string           `json:"description"`
+	ManagedBy   string           `json:"managed_by"`
+	Os          string           `json:"os"`
+	OsVersion   string           `json:"os_version"`
+	Enabled     bool             `json:"enabled"`
+	LastLogonAt pgtype.Timestamp `json:"last_logon_at"`
+	CreatedAt   pgtype.Timestamp `json:"created_at"`
+}
+
+type AdConnection struct {
+	ID              int32            `json:"id"`
+	Host            string           `json:"host"`
+	Port            int32            `json:"port"`
+	CertFingerprint string           `json:"cert_fingerprint"`
+	Username        string           `json:"username"`
+	Password        string           `json:"password"`
+	BaseDn          string           `json:"base_dn"`
+	LastSuccessAt   pgtype.Timestamp `json:"last_success_at"`
+	LastError       *string          `json:"last_error"`
+	UpdatedAt       pgtype.Timestamp `json:"updated_at"`
+}
+
+type AdHostLink struct {
+	HostID     string  `json:"host_id"`
+	ComputerID *string `json:"computer_id"`
+}
+
 type Alert struct {
 	ID               string           `json:"id"`
 	Type             string           `json:"type"`

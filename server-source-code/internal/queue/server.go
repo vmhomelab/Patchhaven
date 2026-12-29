@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/PatchMon/PatchMon/server-source-code/internal/activedirectory"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/agentregistry"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/alerts"
 	hostctx "github.com/PatchMon/PatchMon/server-source-code/internal/context"
@@ -93,6 +94,7 @@ func NewServer(opts asynq.RedisClientOpt, registry *agentregistry.Registry, db *
 			QueueVMSnapshots:                 2,
 			QueuePRTGPauses:                  2,
 			QueueVulnerabilities:             1,
+			QueueActiveDirectory:             1,
 		},
 	})
 
@@ -173,6 +175,7 @@ func Mux(opts MuxOpts) *asynq.ServeMux {
 	vulnerabilities := vulns.NewService(log)
 	mux.Handle(TypeVulnerabilitySync, wrap(TypeVulnerabilitySync, NewVulnerabilitySyncHandler(db, opts.PoolCache, vulnerabilities, log)))
 	mux.Handle(TypeVulnerabilityHostCheck, wrap(TypeVulnerabilityHostCheck, NewVulnerabilityHostCheckHandler(db, opts.PoolCache, opts.QueueClient, vulnerabilities)))
+	mux.Handle(TypeActiveDirectory, wrap(TypeActiveDirectory, NewActiveDirectoryHandler(db, opts.PoolCache, activedirectory.New(opts.Enc), log)))
 	return mux
 }
 
@@ -369,6 +372,15 @@ func NewScheduler(opts asynq.RedisClientOpt, db *database.DB, log *slog.Logger) 
 		asynq.Timeout(vulnerabilitySyncTimeout),
 		asynq.MaxRetry(2),
 		asynq.Retention(AutomationRetention)); err != nil {
+		return nil, err
+	}
+
+	activeDirectoryTask := asynq.NewTask(TypeActiveDirectory, nil)
+	if _, err := scheduler.Register("20 * * * *", activeDirectoryTask,
+		asynq.Queue(QueueActiveDirectory),
+		asynq.Unique(activeDirectoryTimeout),
+		asynq.Timeout(activeDirectoryTimeout),
+		asynq.MaxRetry(0)); err != nil {
 		return nil, err
 	}
 

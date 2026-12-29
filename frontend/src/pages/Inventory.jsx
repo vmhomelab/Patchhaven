@@ -1,5 +1,6 @@
-import { Boxes, RefreshCw, Server } from "lucide-react";
+import { Boxes, Network, RefreshCw, Server } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
+import ActiveDirectory from "../components/inventory/ActiveDirectory";
 import HostInventory from "../components/inventory/HostInventory";
 import SoftwareInventory from "../components/inventory/SoftwareInventory";
 import { useAuth } from "../contexts/AuthContext";
@@ -9,15 +10,22 @@ const REFRESH_KEYS = [["inventory"]];
 const TABS = [
 	{ id: "software", label: "Software", icon: Boxes, to: "/inventory" },
 	{ id: "hosts", label: "Hosts", icon: Server, to: "/inventory?tab=hosts" },
+	{
+		id: "ad",
+		label: "Active Directory",
+		icon: Network,
+		to: "/inventory?tab=ad",
+	},
 ];
 
 const Inventory = () => {
 	const { canViewHosts } = useAuth();
 	const [searchParams] = useSearchParams();
 	const { refresh, isRefreshing } = usePageRefresh(REFRESH_KEYS);
+	const wanted = searchParams.get("tab");
 	const activeTab =
-		canViewHosts() && searchParams.get("tab") === "hosts"
-			? "hosts"
+		canViewHosts() && TABS.some(({ id }) => id === wanted)
+			? wanted
 			: "software";
 
 	return (
@@ -67,7 +75,9 @@ const Inventory = () => {
 				</nav>
 			)}
 
-			{activeTab === "hosts" ? <HostInventory /> : <SoftwareInventory />}
+			{activeTab === "software" && <SoftwareInventory />}
+			{activeTab === "hosts" && <HostInventory />}
+			{activeTab === "ad" && <ActiveDirectory />}
 		</div>
 	);
 };

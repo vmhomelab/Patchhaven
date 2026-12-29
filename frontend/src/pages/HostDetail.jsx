@@ -51,6 +51,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import UpdateContainersButton from "../components/docker/UpdateContainersModal";
 import UpdateStatusBadge from "../components/docker/UpdateStatusBadge";
 import HostStatusPills from "../components/HostStatusPills";
+import { AdSummary } from "../components/host/ActiveDirectoryInfo";
 import AgentOptionsCard from "../components/host/AgentOptionsCard";
 import { DiskUsageList } from "../components/host/DiskUsage";
 import {
@@ -2366,6 +2367,8 @@ const HostDetail = () => {
 									/>
 								</div>
 
+								<AdSummary hostId={host.id} />
+
 								<div>
 									<p className="text-xs text-secondary-500 dark:text-white mb-1.5">
 										Agent Version
@@ -3452,6 +3455,8 @@ const HostDetail = () => {
 											warnDays={osSupport.warnDays}
 										/>
 									</div>
+
+									<AdSummary hostId={host.id} />
 
 									<div>
 										<p className="text-xs text-secondary-500 dark:text-white mb-1.5">

@@ -10,6 +10,7 @@ import (
 
 	"log/slog"
 
+	"github.com/PatchMon/PatchMon/server-source-code/internal/activedirectory"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/agentregistry"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/ai"
 	"github.com/PatchMon/PatchMon/server-source-code/internal/auth/oidc"
@@ -304,6 +305,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 	auditLogsHandler := handler.NewAuditLogsHandler(dbProvider, auditLogsStore, log)
 	patchScriptsHandler := handler.NewPatchScriptsHandler(dbProvider, permissionsStore, auditLogsStore, log)
 	packageExclusionsHandler := handler.NewPackageExclusionsHandler(dbProvider, auditLogsStore, log)
+	activeDirectoryHandler := handler.NewActiveDirectoryHandler(dbProvider, permissionsStore, auditLogsStore, enc, activedirectory.New(enc), log)
 	vulnerabilitiesHandler := handler.NewVulnerabilitiesHandler(store.NewVulnerabilitiesStore(dbProvider), queueClient, log)
 	inventoryHandler := handler.NewInventoryHandler(store.NewInventoryStore(dbProvider))
 	windowsUpdatesHandler := handler.NewWindowsUpdatesHandler(hostsStore, dbProvider)
@@ -337,6 +339,9 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			// They ask every hypervisor for all of its VMs.
 			"/api/v1/patching/vms":            vmRouteTimeout,
 			"/api/v1/patching/host-vms/match": vmRouteTimeout,
+			// They read all computers of the domain.
+			"/api/v1/active-directory/connection": vmRouteTimeout,
+			"/api/v1/active-directory/refresh":    vmRouteTimeout,
 		}))
 		r.Use(middleware.BodyLimitFor(cfgResolver, func(rc *config.ResolvedConfig) int64 { return rc.JSONBodyLimitBytes }))
 		// Internal: registry reload (provisioner calls after creating context)
@@ -832,6 +837,15 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/reset-password", usersHandler.ResetPassword)
 			r.With(middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/unlink-oidc", usersHandler.UnlinkOidc)
 			r.With(middleware.RateLimitPerUser(redisResolver, "reset-tfa", 10, 15*time.Minute), middleware.RequirePermission("can_manage_users", permissionsStore)).Post("/auth/admin/users/{userId}/reset-tfa", usersHandler.ResetTfa)
+
+			// Computer accounts of the domain and the hosts they belong to.
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory", activeDirectoryHandler.Get)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/computers", activeDirectoryHandler.ListComputers)
+			r.With(middleware.RequirePermission("can_view_hosts", permissionsStore)).Get("/active-directory/hosts/{hostId}", activeDirectoryHandler.GetHost)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Put("/active-directory/hosts/{hostId}", activeDirectoryHandler.SetHost)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore)).Post("/active-directory/refresh", activeDirectoryHandler.Refresh)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Put("/active-directory/connection", activeDirectoryHandler.SaveConnection)
+			r.With(middleware.RequirePermission("can_manage_settings", permissionsStore)).Delete("/active-directory/connection", activeDirectoryHandler.DeleteConnection)
 
 			// Known vulnerabilities (CVEs) of all hosts.
 			r.Group(func(r chi.Router) {

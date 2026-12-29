@@ -77,6 +77,7 @@ Patchhaven uses a lightweight agent model:
 | **Vulnerabilities** | Which known [vulnerabilities (CVEs)](#vulnerabilities) are open on which Linux and Windows host, how severe they are and which update closes them |
 | **Agent System** | Lightweight agents with outbound-only communication. No attack surface on your servers. |
 | **Software Inventory** | Every installed program on every Linux, FreeBSD and Windows host, with version, publisher and install date, searchable and exportable as CSV, plus a page per host with its hardware, disks and network |
+| **Active Directory** | Which computers of the [domain](#active-directory) have no agent, and the organizational unit, description, manager and last sign-in of each host |
 | **Remote Actions** | Reboot hosts from the browser; on Windows also uninstall and block updates and run PowerShell |
 | **Agent Settings** | Change the settings of a host's agent [on its page](#agent-settings-tab) instead of in `config.yml` |
 | **Remote Access** | In-browser RDP via Guacamole, SSH terminal, and the [console of a VM](#vm-console) |
@@ -408,6 +409,7 @@ In 1.4.x these lived inside Settings. In 2.0 they've moved to more natural homes
 - **Scripts before and after patching**: `/patching?tab=scripts`
 - **Connections to Proxmox VE, vSphere and Contabo**, and the snapshots: `/patching?tab=snapshots`
 - **Connection to PRTG**, and the devices of each host: `/patching?tab=prtg`
+- **Connection to Active Directory**: `/inventory?tab=ad`
 - **Automatic container updates**: `/docker` → **Automatic updates**
 - **Settings of a single agent**: the page of the host → **Integrations** tab → [Agent Settings](#agent-settings-tab)
 
@@ -1421,7 +1423,7 @@ From there, you can drill into individual packages, set up a patch run, or narro
 
 **Assets → Inventory** (`/inventory`) answers "what is installed where". Where the Packages page shows one row per package, Inventory shows one row per installation: every program on every Linux, FreeBSD and Windows host. Windows updates are left out, since they are not programs.
 
-The page has two tabs: **Software**, described first, and [**Hosts**](#inventory-hosts).
+The page has three tabs: **Software**, described first, [**Hosts**](#inventory-hosts) and [**Active Directory**](#active-directory).
 
 **Requires:** `can_view_packages`. The CSV export also needs `can_export_data`, and everything about hosts needs `can_view_hosts`.
 
@@ -1459,6 +1461,33 @@ Click a host to see everything Patchhaven knows about it on one page:
 - **Installed software:** the Software list for this host only, with the same search, sorting and CSV export.
 
 **Manage host** opens the [Host Detail Page](#host-detail-page), where you patch and configure the host.
+
+<a id="active-directory"></a>
+
+#### Active Directory
+
+The **Active Directory** tab (`/inventory?tab=ad`) compares the computer accounts of your domain with your hosts. It shows which computers have no agent, and therefore are not patched through Patchhaven. Agents need no update for this, and Patchhaven never changes anything in the domain.
+
+**1. Create an account** in the domain that is only a member of **Domain Users**. By default, that is enough to read computer accounts. Choose a password that does not expire, or remember to enter the new one here.
+
+**2. Add the connection** with **Connect Active Directory** (needs `can_manage_settings`):
+
+| Field | What to enter |
+|-------|---------------|
+| **Domain controller** | The full name of one domain controller, such as `dc01.example.com`. Do not enter the name of the domain: it can lead to a different domain controller each time, with a different certificate. |
+| **Port** | 636. The Patchhaven server must be able to reach it. Only LDAPS is supported, not plain LDAP. |
+| **User name** | `patchhaven@example.com` or `EXAMPLE\patchhaven` |
+| **Search base** | Optional, such as `OU=Servers,DC=example,DC=com`, to leave out workstations for example. |
+
+A domain controller only offers LDAPS once it has a certificate, for example from Active Directory Certificate Services. If the certificate comes from your own authority, Patchhaven shows its fingerprint for you to confirm. When the domain controller gets a new certificate, open the connection and confirm the new one. Until then the list stays as it was, and the tab says so. The password is stored encrypted.
+
+**3. Check the list.** It shows active computers without an agent. Patchhaven reads the domain every hour, or at once with **Read the domain now** (needs `can_manage_hosts`). **Show inactive accounts** adds accounts that are disabled or have not signed in to the domain for 90 days.
+
+**How hosts are matched.** By host name, or by friendly name if the host has not reported one. If both names have a domain, it must be the same. If a name fits several hosts or accounts, none is chosen, and the list names the hosts. Choose the account yourself with the pencil on the host's page in the inventory, or mark a host as having no account (needs `can_manage_hosts`).
+
+**On the host's page** in the inventory you then see its organizational unit, description, manager (**Managed by** in the domain) and last sign-in. The main page of the host shows the first three in short. The domain updates the last sign-in only every 9 to 14 days, so the computer may have signed in later than shown.
+
+Only one domain can be connected.
 
 <a id="vulnerabilities"></a>
 
@@ -5712,7 +5741,7 @@ Organisation-wide control.
 | `can_view_users` | View Users | See the user list and account details |
 | `can_manage_users` | Manage Users | Create, edit and delete user accounts |
 | `can_manage_superusers` | Manage Superusers | Manage `superadmin` accounts and elevated privileges, and turn OIDC / SSO on or off or change its provider, client credentials, redirect URI, local login, the password fallback during an SSO outage, user auto-creation, email trust, role sync and role mapping |
-| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo, the vulnerability check |
+| `can_manage_settings` | Manage Settings | System configuration, OIDC / SSO (the provider and role mapping also need `can_manage_superusers`), AI, alert config, enrollment tokens, connections to Proxmox VE, vSphere and Contabo, the connection to [Active Directory](#active-directory), the vulnerability check |
 | `can_manage_notifications` | Manage Notifications | Configure notification destinations and routing rules |
 | `can_export_data` | Export Data | Download and export data and reports |
 | `can_run_scripts` | Run Scripts | Run PowerShell commands on Windows hosts, and scripts before and after patching on any host, with full rights on hosts that allow it, and read their output |

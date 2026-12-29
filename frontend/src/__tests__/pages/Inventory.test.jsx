@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Inventory from "../../pages/Inventory";
 import InventoryHost from "../../pages/InventoryHost";
 import {
+	activeDirectoryAPI,
 	adminHostsAPI,
 	alertsAPI,
 	dashboardAPI,
@@ -65,6 +66,9 @@ describe("Inventory", () => {
 		auth.canExport = true;
 		auth.canViewHosts = true;
 		localStorage.clear();
+		vi.spyOn(activeDirectoryAPI, "host").mockResolvedValue({
+			data: { connected: false },
+		});
 		list = vi.spyOn(inventoryAPI, "list").mockResolvedValue({
 			data: {
 				items: [ITEM],

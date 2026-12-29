@@ -11,6 +11,7 @@ import {
 	StickyNote,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { HostActiveDirectory } from "../components/host/ActiveDirectoryInfo";
 import { DiskUsageList } from "../components/host/DiskUsage";
 import { OsSupportText } from "../components/host/OsSupport";
 import HostNotes from "../components/inventory/HostNotes";
@@ -210,6 +211,8 @@ const InventoryHost = () => {
 			<Section icon={StickyNote} title="Notes">
 				<HostNotes key={hostId} host={host} />
 			</Section>
+
+			<HostActiveDirectory hostId={hostId} hostName={host.friendly_name} />
 
 			<Section icon={HardDrive} title="Disks">
 				{disks.length === 0 ? (

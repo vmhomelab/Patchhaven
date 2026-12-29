@@ -67,6 +67,8 @@ const (
 	TypeVulnerabilitySync        = "vulnerability-sync"
 	TypeVulnerabilityHostCheck   = "vulnerability-host-check"
 	QueueVulnerabilities         = "vulnerabilities"
+	TypeActiveDirectory          = "active-directory"
+	QueueActiveDirectory         = "active-directory"
 	TypeUpdateThresholdMonitor   = "update-threshold-monitor"
 	QueueUpdateThresholdMonitor  = "update-threshold-monitor"
 	TypePatchRunCleanup          = "patch-run-cleanup"

@@ -210,6 +210,10 @@ type Querier interface {
 	CreateSession(ctx context.Context, arg CreateSessionParams) error
 	CreateTrustedDevice(ctx context.Context, arg CreateTrustedDeviceParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) error
+	DeleteADComputers(ctx context.Context) error
+	DeleteADConnection(ctx context.Context) (int64, error)
+	DeleteADHostLink(ctx context.Context, hostID string) error
+	DeleteADHostLinks(ctx context.Context) error
 	DeleteAlert(ctx context.Context, id string) error
 	DeleteAlertsByIDs(ctx context.Context, dollar_1 []string) error
 	DeleteAutoEnrollmentToken(ctx context.Context, id string) error
@@ -301,6 +305,7 @@ type Querier interface {
 	FinishPRTGPause(ctx context.Context, arg FinishPRTGPauseParams) error
 	// Also accepts a script whose start was never reported because the server was away.
 	FinishPatchRunScript(ctx context.Context, arg FinishPatchRunScriptParams) (int64, error)
+	GetADConnection(ctx context.Context) (AdConnection, error)
 	GetAcceptedVersionsByUserID(ctx context.Context, userID string) ([]string, error)
 	// A pause with what decides whether it can end. A run is queued for a moment after its pause.
 	GetActivePRTGPause(ctx context.Context, arg GetActivePRTGPauseParams) (GetActivePRTGPauseRow, error)
@@ -573,6 +578,8 @@ type Querier interface {
 	InsertUpdateHistory(ctx context.Context, arg InsertUpdateHistoryParams) error
 	InsertVMRollback(ctx context.Context, arg InsertVMRollbackParams) (VmRollback, error)
 	InsertVMSnapshot(ctx context.Context, arg InsertVMSnapshotParams) (VmSnapshot, error)
+	ListADComputers(ctx context.Context) ([]AdComputer, error)
+	ListADHosts(ctx context.Context) ([]ListADHostsRow, error)
 	ListActiveAlertsByType(ctx context.Context, type_ string) ([]ListActiveAlertsByTypeRow, error)
 	ListActiveComplianceScans(ctx context.Context) ([]ListActiveComplianceScansRow, error)
 	ListActivePRTGPauseIDs(ctx context.Context) ([]ListActivePRTGPauseIDsRow, error)
@@ -689,6 +696,8 @@ type Querier interface {
 	// created. The queue looks after a snapshot as long as its run is waiting for it.
 	ListVMSnapshotsToTend(ctx context.Context, now pgtype.Timestamp) ([]VmSnapshot, error)
 	ListVolumes(ctx context.Context, arg ListVolumesParams) ([]DockerVolume, error)
+	// Keeps two reads of the domain from replacing the computers at the same time.
+	LockADConnection(ctx context.Context) (pgtype.Timestamp, error)
 	LockAdminSet(ctx context.Context) error
 	LockHostForServiceIssues(ctx context.Context, id string) (string, error)
 	LockPatchRunStatus(ctx context.Context, arg LockPatchRunStatusParams) (LockPatchRunStatusRow, error)
@@ -732,6 +741,10 @@ type Querier interface {
 	RevokeAllTrustedDevicesForUser(ctx context.Context, userID string) error
 	RevokeSessionByID(ctx context.Context, arg RevokeSessionByIDParams) error
 	RevokeTrustedDeviceByID(ctx context.Context, arg RevokeTrustedDeviceByIDParams) error
+	SaveADConnection(ctx context.Context, arg SaveADConnectionParams) (AdConnection, error)
+	SetADHostLink(ctx context.Context, arg SetADHostLinkParams) error
+	SetADReadFailed(ctx context.Context, arg SetADReadFailedParams) error
+	SetADReadSucceeded(ctx context.Context) error
 	SetContainerAutoUpdateResult(ctx context.Context, lastResult []byte) error
 	// Remembers the image a container could not be updated to. An empty ID forgets it.
 	SetContainerFailedImage(ctx context.Context, arg SetContainerFailedImageParams) error

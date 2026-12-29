@@ -477,6 +477,22 @@ export const inventoryAPI = {
 	},
 };
 
+// Reading all computers of a large domain takes a while.
+const AD_TIMEOUT_MS = 120000;
+
+export const activeDirectoryAPI = {
+	status: () => api.get("/active-directory"),
+	computers: (params = {}) =>
+		api.get("/active-directory/computers", { params }),
+	host: (hostId) => api.get(`/active-directory/hosts/${hostId}`),
+	setHost: (hostId, data) => api.put(`/active-directory/hosts/${hostId}`, data),
+	refresh: () =>
+		api.post("/active-directory/refresh", null, { timeout: AD_TIMEOUT_MS }),
+	saveConnection: (data) =>
+		api.put("/active-directory/connection", data, { timeout: AD_TIMEOUT_MS }),
+	deleteConnection: () => api.delete("/active-directory/connection"),
+};
+
 export const vulnerabilitiesAPI = {
 	summary: () => api.get("/vulnerabilities/summary"),
 	list: (params = {}) => api.get("/vulnerabilities", { params }),
