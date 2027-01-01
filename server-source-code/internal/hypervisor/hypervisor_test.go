@@ -47,8 +47,8 @@ func createAndDelete(t *testing.T, c Client, ref string) {
 			t.Fatalf("HasSnapshot(%s) = %v, %v", name, got, err)
 		}
 	}
-	has("patchmon-1", false)
-	for _, name := range []string{"patchmon-1", "later"} {
+	has("patchhaven-1", false)
+	for _, name := range []string{"patchhaven-1", "later"} {
 		task, err := c.StartSnapshot(ctx, ref, name, "test")
 		if err != nil {
 			t.Fatal(err)
@@ -56,12 +56,12 @@ func createAndDelete(t *testing.T, c Client, ref string) {
 		waitForTask(t, c, task)
 		has(name, true)
 	}
-	task, err := c.StartDelete(ctx, ref, "patchmon-1")
+	task, err := c.StartDelete(ctx, ref, "patchhaven-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitForTask(t, c, task)
-	has("patchmon-1", false)
+	has("patchhaven-1", false)
 	has("later", true)
 	list, err := c.ListSnapshots(ctx, ref)
 	if err != nil || len(list) != 1 || list[0].Name != "later" || list[0].CreatedAt.IsZero() || list[0].Description == "" {

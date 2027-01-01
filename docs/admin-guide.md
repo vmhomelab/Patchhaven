@@ -2766,7 +2766,7 @@ The **Snapshots** tab on the page of a host lists all snapshots its VM has at th
 - Snapshots do not contain the memory of the VM. After a rollback it starts as after a power failure.
 - **At Contabo the plan limits how many snapshots a VPS can have**, and your own ones count too. If there is no room for another, the snapshot fails. Do not keep snapshots longer than the time between two patch runs. Contabo itself deletes snapshots after 30 days, and rolling back to one deletes all newer ones.
 - On Proxmox VE the storage must support snapshots, for example ZFS, LVM-thin, Ceph or qcow2 files. Containers with bind mounts cannot be snapshotted.
-- Patchhaven only deletes snapshots it has created. Their names start with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
+- Patchhaven only deletes snapshots it has created. Their names start with `patchhaven-`, those from older versions with `patchmon-`. Delete one early under **Patching → Snapshots** (needs `can_manage_patching`).
 - If you delete a connection, its snapshots stay on the server, and you have to delete them there.
 - A validation (dry run) takes no snapshot.
 

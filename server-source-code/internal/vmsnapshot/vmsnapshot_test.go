@@ -122,7 +122,7 @@ func TestSnapshotIsTakenAndDeletedLater(t *testing.T) {
 	f.pve.Hold = false
 	f.prepare(run, Done, "")
 	f.prepare(run, Done, "")
-	if got := f.pve.Guests[100].Snapshots; len(got) != 1 || got[0] != f.snapshot(run).Name || len(got[0]) > 30 {
+	if got := f.pve.Guests[100].Snapshots; len(got) != 1 || got[0] != f.snapshot(run).Name || len(got[0]) > 30 || !strings.HasPrefix(got[0], "patchhaven-") {
 		t.Fatalf("snapshots = %v", got)
 	}
 	// Someone's own snapshot stays.
