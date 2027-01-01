@@ -406,7 +406,7 @@ func (s *Service) begin(ctx context.Context, d *database.DB, run *db.GetPatchRun
 	keep := time.Duration(*run.SnapshotKeepDays) * 24 * time.Hour
 	p.HypervisorID, p.VmRef, p.VmName = &t.hypervisorID, t.vm.Ref, t.vm.Name
 	// Contabo allows 30 characters, letters, digits, spaces and -. Proxmox needs a letter first.
-	p.Name = "patchmon-" + now.UTC().Format("20060102-1504") + "-" + strings.ReplaceAll(run.ID, "-", "")[:6]
+	p.Name = "patchhaven-" + now.UTC().Format("20060102-1504") + "-" + strings.ReplaceAll(run.ID, "-", "")[:5]
 	p.Status, p.DeleteAfter = StatusCreating, pgtime.From(now.Add(keep))
 	// Saved first, so that no snapshot exists that Patchhaven does not know of.
 	snap, err := d.Queries.InsertVMSnapshot(ctx, p)
